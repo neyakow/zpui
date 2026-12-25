@@ -5,12 +5,12 @@ developer tools and other demanding graphical software. ZPUI is independent of
 GPUI: its composition model, runtime, renderer abstraction and widget layer are
 designed from scratch.
 
-**Current status: early foundation with headless input (Stage 2 in progress).**
-The composition → reconciliation → layout pipeline, typed event dispatch,
-hit testing and focus management work and are tested without a window. There
-is no platform adapter, text shaping, GPU renderer or frame scheduler yet.
-See [STATUS.md](STATUS.md) for verified results and [ROADMAP.md](ROADMAP.md)
-for what comes next.
+**Current status: headless runtime with scheduling (Stage 3).**
+Composition, reconciliation, layout, typed event dispatch, hit testing, focus
+and a deterministic frame scheduler with explicit invalidation work and are
+tested without a window. There is no platform adapter, text shaping, GPU
+renderer or timer policy yet. See [STATUS.md](STATUS.md) for verified results
+and [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Workspace
 
@@ -44,6 +44,12 @@ println!("{:?}", ui.root_rect());
 ui.set_event_handler(|event, _| println!("{:?}", event.event));
 ui.submit_event(Event::pointer_moved(Point::new(10.0, 10.0)))
     .unwrap();
+
+// Demand-driven frames are scheduled separately from UI state.
+let mut scheduler = FrameScheduler::new();
+scheduler.invalidate(Invalidation::NEEDS_PAINT);
+let frame = scheduler.run_frame(&mut ui).unwrap();
+assert!(frame.painted);
 ```
 
 Run the complete example:

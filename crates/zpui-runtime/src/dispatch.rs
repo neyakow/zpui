@@ -3,28 +3,47 @@
 use zpui_core::id::ElementId;
 use zpui_input::{Dispatch, Event, EventContext, Phase};
 
+use crate::frame::{FrameContext, FrameEventHandler};
 use crate::{Result, Ui};
 
 /// Callback installed by applications to observe dispatched events.
 pub(crate) type EventHandler = dyn for<'a> FnMut(Dispatch<'a>, &mut EventContext);
 
+#[allow(clippy::too_many_arguments)]
 fn call_handler(
-    handler: &mut EventHandler,
+    handler: Option<&mut EventHandler>,
     context: &mut EventContext,
     event: &Event,
     phase: Phase,
     target: ElementId,
     current: ElementId,
+    frame_handler: Option<&mut FrameEventHandler>,
+    frame_context: Option<&mut FrameContext<'_>>,
 ) {
-    handler(
-        Dispatch {
-            event,
-            phase,
-            target,
-            current,
-        },
-        context,
-    );
+    let dispatch = Dispatch {
+        event,
+        phase,
+        target,
+        current,
+    };
+    if let Some(handler) = handler {
+        handler(dispatch, context);
+    }
+    if let (Some(observer), Some(frame_context)) = (frame_handler, frame_context) {
+        observer(dispatch, context, frame_context);
+    }
+}
+
+fn reborrow_context<'a, 'c>(
+    context: &'a mut Option<&mut FrameContext<'c>>,
+) -> Option<&'a mut FrameContext<'c>> {
+    context.as_mut().map(|context| &mut **context)
+}
+
+fn reborrow_handler<'a>(
+    handler: &'a mut Option<&mut FrameEventHandler>,
+) -> Option<&'a mut FrameEventHandler> {
+    handler.as_mut().map(|handler| &mut **handler)
 }
 
 impl Ui {
@@ -46,6 +65,16 @@ impl Ui {
     /// gets a fresh propagation context; stopping one event does not affect
     /// later events.
     pub(crate) fn dispatch_to(&mut self, event: &Event, target: ElementId) -> bool {
+        self.dispatch_to_inner(event, target, None, None)
+    }
+
+    fn dispatch_to_inner(
+        &mut self,
+        event: &Event,
+        target: ElementId,
+        mut frame_context: Option<&mut FrameContext<'_>>,
+        mut frame_handler: Option<&mut FrameEventHandler>,
+    ) -> bool {
         if self.tree.get(target).is_none() {
             return false;
         }
@@ -62,22 +91,46 @@ impl Ui {
             path_buf,
             ..
         } = self;
-        let Some(handler) = event_handler.as_mut() else {
-            return true;
-        };
 
         for &current in path_buf.iter().take(len - 1) {
-            call_handler(handler, context, event, Phase::Capture, target, current);
+            call_handler(
+                event_handler.as_deref_mut(),
+                context,
+                event,
+                Phase::Capture,
+                target,
+                current,
+                reborrow_handler(&mut frame_handler),
+                reborrow_context(&mut frame_context),
+            );
             if context.is_stopped() {
                 return true;
             }
         }
-        call_handler(handler, context, event, Phase::Target, target, target);
+        call_handler(
+            event_handler.as_deref_mut(),
+            context,
+            event,
+            Phase::Target,
+            target,
+            target,
+            reborrow_handler(&mut frame_handler),
+            reborrow_context(&mut frame_context),
+        );
         if context.is_stopped() {
             return true;
         }
         for &current in path_buf[..len - 1].iter().rev() {
-            call_handler(handler, context, event, Phase::Bubble, target, current);
+            call_handler(
+                event_handler.as_deref_mut(),
+                context,
+                event,
+                Phase::Bubble,
+                target,
+                current,
+                reborrow_handler(&mut frame_handler),
+                reborrow_context(&mut frame_context),
+            );
             if context.is_stopped() {
                 return true;
             }
@@ -95,6 +148,25 @@ impl Ui {
     ///
     /// Returns `true` when a live target received the event.
     pub fn submit_event(&mut self, event: Event) -> Result<bool> {
+        self.submit_event_inner(event, None, None)
+    }
+
+    /// Scheduler entry point: submits one queued event with frame context.
+    pub(crate) fn submit_event_with_frame(
+        &mut self,
+        event: Event,
+        context: &mut FrameContext<'_>,
+        frame_handler: Option<&mut FrameEventHandler>,
+    ) -> Result<bool> {
+        self.submit_event_inner(event, Some(context), frame_handler)
+    }
+
+    fn submit_event_inner(
+        &mut self,
+        event: Event,
+        mut frame_context: Option<&mut FrameContext<'_>>,
+        mut frame_handler: Option<&mut FrameEventHandler>,
+    ) -> Result<bool> {
         let meta = *event.meta();
         match event {
             Event::PointerMoved { point, .. } => {
@@ -102,15 +174,32 @@ impl Ui {
                 if target != self.hover {
                     if let Some(previous) = self.hover.take() {
                         let leave = Event::pointer_leave(point).with_meta(meta);
-                        self.dispatch_to(&leave, previous);
+                        self.dispatch_to_inner(
+                            &leave,
+                            previous,
+                            reborrow_context(&mut frame_context),
+                            reborrow_handler(&mut frame_handler),
+                        );
                     }
                     if let Some(id) = target {
                         let enter = Event::pointer_enter(point).with_meta(meta);
-                        self.dispatch_to(&enter, id);
+                        self.dispatch_to_inner(
+                            &enter,
+                            id,
+                            reborrow_context(&mut frame_context),
+                            reborrow_handler(&mut frame_handler),
+                        );
                     }
                     self.hover = target;
                 }
-                Ok(target.is_some_and(|id| self.dispatch_to(&event, id)))
+                Ok(target.is_some_and(|id| {
+                    self.dispatch_to_inner(
+                        &event,
+                        id,
+                        reborrow_context(&mut frame_context),
+                        reborrow_handler(&mut frame_handler),
+                    )
+                }))
             }
             Event::PointerDown { point, .. } => {
                 let Some(target) = self.hit_test(point) else {
@@ -119,21 +208,48 @@ impl Ui {
                 if self.tree.get(target).is_some_and(|node| node.focusable) {
                     self.request_focus(target)?;
                 }
-                Ok(self.dispatch_to(&event, target))
+                Ok(self.dispatch_to_inner(
+                    &event,
+                    target,
+                    reborrow_context(&mut frame_context),
+                    reborrow_handler(&mut frame_handler),
+                ))
             }
-            Event::PointerEnter { point, .. } | Event::PointerLeave { point, .. } => Ok(self
-                .hit_test(point)
-                .is_some_and(|target| self.dispatch_to(&event, target))),
-            Event::PointerUp { point, .. } | Event::PointerCancel { point, .. } => Ok(self
-                .hit_test(point)
-                .is_some_and(|target| self.dispatch_to(&event, target))),
+            Event::PointerEnter { point, .. } | Event::PointerLeave { point, .. } => {
+                Ok(self.hit_test(point).is_some_and(|target| {
+                    self.dispatch_to_inner(
+                        &event,
+                        target,
+                        reborrow_context(&mut frame_context),
+                        reborrow_handler(&mut frame_handler),
+                    )
+                }))
+            }
+            Event::PointerUp { point, .. } | Event::PointerCancel { point, .. } => {
+                Ok(self.hit_test(point).is_some_and(|target| {
+                    self.dispatch_to_inner(
+                        &event,
+                        target,
+                        reborrow_context(&mut frame_context),
+                        reborrow_handler(&mut frame_handler),
+                    )
+                }))
+            }
             Event::KeyDown { .. } | Event::KeyUp { .. } | Event::TextInput { .. } => {
                 let target = self.focus.map_or(ElementId::ROOT, |record| record.id);
-                Ok(self.dispatch_to(&event, target))
+                Ok(self.dispatch_to_inner(
+                    &event,
+                    target,
+                    reborrow_context(&mut frame_context),
+                    reborrow_handler(&mut frame_handler),
+                ))
             }
-            Event::FocusIn { id, .. } | Event::FocusOut { id, .. } => {
-                Ok(self.dispatch_to(&event, id))
-            }
+            Event::FocusIn { id, .. } | Event::FocusOut { id, .. } => Ok(self.dispatch_to_inner(
+                &event,
+                id,
+                reborrow_context(&mut frame_context),
+                reborrow_handler(&mut frame_handler),
+            )),
         }
     }
 }

@@ -12,6 +12,7 @@
 
 mod dispatch;
 mod focus;
+mod frame;
 
 use std::collections::HashMap;
 
@@ -26,6 +27,9 @@ use dispatch::EventHandler;
 use focus::FocusRecord;
 
 pub use focus::FocusError;
+pub use frame::{
+    FrameBudget, FrameContext, FrameEventHandler, FrameResult, FrameScheduler, Invalidation,
+};
 
 /// Errors produced by the headless runtime.
 #[derive(Debug, thiserror::Error)]
@@ -111,19 +115,37 @@ impl Ui {
 
     /// Updates the available space and recomputes layout and hit testing.
     pub fn set_available(&mut self, available: Size) -> Result<()> {
-        self.available = available;
-        self.compute_layout()?;
-        self.build_hit_scene()
+        self.apply_available(available);
+        self.rebuild_layout()
     }
 
     /// Applies a new description, then reconciles, lays out and refreshes input state.
+    ///
+    /// This is the immediate escape hatch. Applications using [`FrameScheduler`]
+    /// should call [`FrameScheduler::schedule_compose`] instead so the compose
+    /// and layout phases remain separate.
     pub fn compose(&mut self, spec: ElementSpec) -> Result<()> {
+        self.apply_spec(spec)?;
+        self.rebuild_layout()
+    }
+
+    /// Reconciles a description without touching layout.
+    pub(crate) fn apply_spec(&mut self, spec: ElementSpec) -> Result<()> {
         self.tree.reconcile(spec)?;
-        self.sync_layout()?;
-        self.compute_layout()?;
-        self.build_hit_scene()?;
         self.invalidate_focus();
         Ok(())
+    }
+
+    /// Replaces the available space without recomputing layout.
+    pub(crate) fn apply_available(&mut self, available: Size) {
+        self.available = available;
+    }
+
+    /// Recomputes layout and the hit-test snapshot from the current tree.
+    pub(crate) fn rebuild_layout(&mut self) -> Result<()> {
+        self.sync_layout()?;
+        self.compute_layout()?;
+        self.build_hit_scene()
     }
 
     /// Borrows the retained tree.
@@ -269,6 +291,7 @@ impl Ui {
 
 /// Helpers for constructing specs and submitting events.
 pub mod prelude {
+    pub use crate::{FrameBudget, FrameResult, FrameScheduler, Invalidation};
     pub use zpui_core::geometry::{Point, Rect, Size};
     pub use zpui_core::id::Key;
     pub use zpui_core::style::{LayoutStyle, LayoutStyleExt};

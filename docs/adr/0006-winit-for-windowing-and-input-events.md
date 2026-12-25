@@ -1,6 +1,6 @@
 # ADR-0006: winit for windowing and raw input events
 
-- Status: Accepted; implementation deferred to Stages 2–4
+- Status: Accepted; implementation deferred to Stages 4–5
 - Date: 2026-12-25
 
 ## Context

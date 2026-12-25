@@ -11,58 +11,62 @@ only when its deliverables are implemented and tested; see
 - [x] Defined subsystem boundaries and dependency direction.
 - [x] Established initial ADRs.
 - [x] Identified technical risks.
-- [x] Wrote this roadmap.
 
-## Stage 1 — Foundation (in progress)
+## Stage 1 — Foundation ✅
 
-- [x] Cargo workspace, stable edition, lints including `unsafe_code = "forbid"`.
-- [x] `zpui-core`: geometry, color, identity, style vocabulary.
-- [x] `zpui-layout`: Taffy engine, custom measure hook, invalidation.
-- [x] `zpui-element`: element specs, retained tree, keyed reconciliation,
-      per-element typed state.
-- [x] `zpui-runtime`: headless compose → reconcile → layout pipeline.
-- [x] Runnable headless example and cross-crate integration tests.
+- [x] Cargo workspace with strict lints (`unsafe_code = "forbid"`).
+- [x] `zpui-core`, `zpui-layout`, `zpui-element` and `zpui-runtime` foundation.
+- [x] Headless compose → reconcile → layout pipeline and runnable example.
 - [ ] Public API review and property-based tests for the reconciler.
 - [ ] Incremental layout synchronization (currently a full rebuild).
 
-## Stage 2 — Event & input infrastructure (in progress)
+## Stage 2 — Event & input infrastructure ✅
 
-- [x] Platform-neutral typed event model with metadata and modifiers.
-- [x] Deterministic, GPU-independent hit testing with clipping and stacking.
+- [x] Platform-neutral typed events with metadata and modifiers.
+- [x] Deterministic GPU-independent hit testing with clipping and stacking.
 - [x] Three-phase capture/target/bubble dispatch with cancellation.
 - [x] Focus ownership, traversal, invalidation and keyboard routing.
-- [x] Headless synthetic event submission and deterministic integration tests.
-- [ ] Frame scheduler with explicit invalidation.
-- [ ] Shared application-level state stores with change notifications.
-- [ ] Window lifecycle hooks (headless runtime remains intact).
-- [ ] Tests for retained and immediate composition under the same scheduler.
+- [x] Headless synthetic input submission and deterministic tests.
+- [x] Retained/immediate composition tested through one runtime.
 
-## Stage 3 — Layout and rendering
+## Stage 3 — Frame scheduler & invalidation (current)
+
+- [x] Typed invalidation flags with fixed dependency propagation.
+- [x] Deterministic phase order: input → animation → compose → layout → paint.
+- [x] Bounded event processing; newly queued events deferred to next frame.
+- [x] Invalidation raised during a frame deferred to next frame.
+- [x] Frame result reporting and pending-work tracking.
+- [x] Animation/compose/paint callbacks as integration points.
+- [x] Resize, coalescing, error recovery and starvation tests.
+- [ ] Shared application-level state stores with change notifications.
+
+## Stage 4 — Layout, text and rendering
 
 - [ ] Stable renderer interface (resources, pipelines, batches, scissoring).
 - [ ] First functional backend (wgpu; see ADR-0004).
-- [ ] Primitive geometry rendering, clipping and frame scheduling hooks.
+- [ ] Primitive geometry rendering and clipping driven by the paint hook.
 - [ ] Text subsystem integration through the runtime measure handler.
 - [ ] GPU profiling hooks and device-loss handling.
 - [ ] Benchmarks for layout and command generation.
 
-## Stage 4 — Interaction and widgets
+## Stage 5 — Interaction and widgets
 
-- [ ] Clipboard and IME boundaries (pointer/keyboard vocabulary already exists).
+- [ ] Window lifecycle hooks (headless runtime remains intact).
+- [ ] Clipboard and IME boundaries (keyboard vocabulary already exists).
 - [ ] Core widgets: Button, Label, TextInput, Checkbox, RadioButton, Dropdown,
       ScrollView, VirtualList, TreeView, DataGrid, Tabs, Dialog, Menu, Tooltip,
       SplitView.
 - [ ] Accessibility tree and AccessKit adapter (ADR-0007).
 - [ ] Text selection and cursor geometry.
 
-## Stage 5 — Advanced systems
+## Stage 6 — Advanced systems
 
-- [ ] Animation subsystem driven by the frame scheduler.
+- [ ] Dedicated animation subsystem driven by the frame scheduler.
 - [ ] Docking, node graph, property inspector, code editor integration,
       timeline, color picker.
 - [ ] Devtools: tree inspector, layout overlay, profiling UI.
 
-## Stage 6 — Hardening
+## Stage 7 — Hardening
 
 - [ ] Stress, memory and regression tests.
 - [ ] Platform compatibility matrices (Windows, Linux, macOS).
@@ -73,6 +77,7 @@ only when its deliverables are implemented and tested; see
 ## Ordering rationale
 
 Layout and headless composition come first because they are fully testable
-without a GPU and determine the shape of every later subsystem. Rendering and
-windowing follow once element identity, state lifetime and layout output are
-stable. Advanced widgets never block the runtime.
+without a GPU and determine the shape of every later subsystem. Scheduling is
+next because it defines when input, composition, layout and rendering happen
+without depending on a platform loop. Rendering and windowing follow once
+those phases are stable. Advanced widgets never block the runtime.

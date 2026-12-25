@@ -27,8 +27,14 @@ consequences are recorded in [docs/adr/](docs/adr/).
       │                        ▲
       └──── focus / hover ────┘
 
- platform adapter ──► zpui-input::Event ──► Ui::submit_event
+ platform adapter ──► Event ──► FrameScheduler::queue_event
+                                  │
+                    run_frame(&mut Ui):
+                    input → animation → compose → layout → paint
 ```
+
+`Ui::submit_event`, `Ui::compose` and `Ui::set_available` remain immediate
+entry points; scheduled operations call the same internal phase helpers.
 
 Dependency direction (arrows point at dependencies):
 
@@ -57,6 +63,8 @@ Rules:
 6. Crates are added when the subsystem exists, not as empty placeholders.
 7. Input vocabulary and hit testing are pure and GPU-independent; the runtime
    is the only component that joins input state to the element tree.
+8. Frame scheduling lives in the runtime crate but is a separate value
+   (`FrameScheduler`); it owns no window, timer or GPU resource.
 
 ## 3. Hybrid composition model
 
@@ -92,7 +100,8 @@ independent of pointer addresses and stable across recompositions.
 | Layout | `LayoutEngine` | Taffy node lifecycle, constraints, computed `Rect`s |
 | Interaction | `zpui-input` + `zpui-runtime` | Typed events, hit scene, three-phase dispatch |
 | Focus | `zpui-runtime` | Instance-token ownership, traversal, keyboard routing |
-| Rendering | *not implemented* | Backend-independent command generation |
+| Frame scheduling | `zpui-runtime::FrameScheduler` | Typed invalidation, bounded event queue, phase ordering |
+| Rendering | *not implemented* | Backend-independent command generation; paint hook exists |
 
 Ownership rules:
 
@@ -109,13 +118,13 @@ Ownership rules:
 
 | Subsystem | Planned crate | Attaches at |
 | --- | --- | --- |
-| Renderer abstraction + first backend | `zpui-renderer`, `backends/wgpu` | Layout output (`Rect`, clipping) → draw commands |
+| Renderer abstraction + first backend | `zpui-renderer`, `backends/wgpu` | `FrameScheduler::set_paint_handler` receives completed frames; layout output → draw commands |
 | Text and typography | `zpui-text` | `Ui::set_measure_handler` → glyph geometry and selection |
 | Input and focus | `zpui-input` (implemented core) | Platform adapters translate native events into ZPUI events; clipboard and IME remain |
-| Windowing | `zpui-window` | Platform events → `Ui::submit_event`/`Ui::compose` and frame scheduling |
+| Windowing | `zpui-window` | Platform events → `queue_event`; adapter calls `FrameScheduler::run_frame` |
 | Accessibility | `zpui-accessibility` | Element tree → semantic tree → AccessKit |
 | Widgets | `zpui-widgets` | `ElementSpec` components with typed state |
-| Animation / devtools | `zpui-animation`, `zpui-devtools` | Frame scheduler and introspection of the tree |
+| Animation / devtools | `zpui-animation`, `zpui-devtools` | `set_animation_handler`; tree introspection for devtools |
 
 ## 6. Known technical risks
 
@@ -139,6 +148,10 @@ Ownership rules:
   multi-touch gestures or transformed/rounded hit regions yet.
 - **Event handlers:** dispatch is observed by one global callback with the
   current element in `Dispatch`; per-element handler registration is deferred.
+- **Frame batching:** composition currently implies layout for every spec,
+  including prop-only changes; style-level diffing is future work.
+- **Event queue growth:** the event budget bounds work per frame, not queue
+  memory; adapters must avoid unbounded event producers.
 
 ## 7. Reproduction
 
