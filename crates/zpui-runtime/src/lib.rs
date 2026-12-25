@@ -27,9 +27,8 @@ use dispatch::EventHandler;
 use focus::FocusRecord;
 
 pub use focus::FocusError;
-pub use frame::{
-    FrameBudget, FrameContext, FrameEventHandler, FrameResult, FrameScheduler, Invalidation,
-};
+pub use frame::{FrameBudget, FrameContext, FrameEventHandler, FrameResult, FrameScheduler};
+pub use zpui_core::invalidation::Invalidation;
 
 /// Errors produced by the headless runtime.
 #[derive(Debug, thiserror::Error)]

@@ -174,4 +174,12 @@ dependencies = [
  "zpui-element",
  "zpui-input",
  "zpui-layout",
+ "zpui-state",
+]
+
+[[package]]
+name = "zpui-state"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "zpui-core",
 ]

@@ -31,6 +31,10 @@ consequences are recorded in [docs/adr/](docs/adr/).
                                   │
                     run_frame(&mut Ui):
                     input → animation → compose → layout → paint
+
+ application state ─► StateStore ──flush──► Invalidation ─► FrameScheduler
+                            ▲                     │
+             element id + instance tokens   run_frame_with_state
 ```
 
 `Ui::submit_event`, `Ui::compose` and `Ui::set_available` remain immediate
@@ -45,6 +49,8 @@ zpui-core  ◄── zpui-element ──► zpui-runtime ──► zpui-widgets 
     │             └──────────┐                │
 zpui-layout ─────────────────┘                └──► zpui-core
 
+zpui-state ─────────────────► zpui-core
+zpui-runtime ──────────────► zpui-state
 zpui-text / accessibility (planned) ──► zpui-core
 zpui-renderer (planned) ──► zpui-core
 backends/* (planned) ──► zpui-renderer
@@ -65,6 +71,9 @@ Rules:
    is the only component that joins input state to the element tree.
 8. Frame scheduling lives in the runtime crate but is a separate value
    (`FrameScheduler`); it owns no window, timer or GPU resource.
+9. `zpui-state` depends only on `zpui-core`. The runtime bridges state to
+   scheduling; state never depends on the runtime (no crate cycle).
+10. The initial state store is single-threaded and has no global singleton.
 
 ## 3. Hybrid composition model
 
@@ -96,6 +105,7 @@ independent of pointer addresses and stable across recompositions.
 | --- | --- | --- |
 | UI description | `ElementSpec` | Immutable, cheaply cloneable values; no state |
 | UI state | `StateSlots` on each live `ElementNode` | Widget-local state with a deterministic lifecycle |
+| Application state | `zpui-state::StateStore` | Typed values, subscriptions, batches, declared invalidation impact |
 | Reconciliation | `ElementTree` | Diff, preserve/replace nodes, validate keys |
 | Layout | `LayoutEngine` | Taffy node lifecycle, constraints, computed `Rect`s |
 | Interaction | `zpui-input` + `zpui-runtime` | Typed events, hit scene, three-phase dispatch |
@@ -123,7 +133,7 @@ Ownership rules:
 | Input and focus | `zpui-input` (implemented core) | Platform adapters translate native events into ZPUI events; clipboard and IME remain |
 | Windowing | `zpui-window` | Platform events → `queue_event`; adapter calls `FrameScheduler::run_frame` |
 | Accessibility | `zpui-accessibility` | Element tree → semantic tree → AccessKit |
-| Widgets | `zpui-widgets` | `ElementSpec` components with typed state |
+| Widgets | `zpui-widgets` | `ElementSpec` components; widget-local `StateSlots` and shared `StateStore` handles |
 | Animation / devtools | `zpui-animation`, `zpui-devtools` | `set_animation_handler`; tree introspection for devtools |
 
 ## 6. Known technical risks
@@ -152,6 +162,10 @@ Ownership rules:
   including prop-only changes; style-level diffing is future work.
 - **Event queue growth:** the event budget bounds work per frame, not queue
   memory; adapters must avoid unbounded event producers.
+- **State store threading:** the store is `!Sync`; cross-thread state requires
+  a future adapter, not an embedded mutex.
+- **Notification limits:** recursive state mutations are drained up to an
+  explicit per-flush limit; excess events wait for the next flush.
 
 ## 7. Reproduction
 

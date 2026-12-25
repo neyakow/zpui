@@ -1,6 +1,6 @@
 # ADR-0004: wgpu as the first graphics backend
 
-- Status: Accepted; implementation deferred to Stage 4
+- Status: Accepted; implementation deferred to Stage 5
 - Date: 2026-12-25
 
 ## Context

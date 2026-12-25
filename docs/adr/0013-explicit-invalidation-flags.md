@@ -12,7 +12,8 @@ without re-entering the current frame.
 
 ## Decision
 
-`zpui-runtime::Invalidation` is a small bit set: `NEEDS_INPUT`,
+`zpui_core::invalidation::Invalidation` (re-exported as
+`zpui_runtime::Invalidation`) is a small bit set: `NEEDS_INPUT`,
 `NEEDS_COMPOSE`, `NEEDS_LAYOUT`, `NEEDS_PAINT` and `NEEDS_ANIMATION`.
 
 Dependency expansion is fixed and testable:

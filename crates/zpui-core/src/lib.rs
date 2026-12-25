@@ -15,6 +15,7 @@
 pub mod color;
 pub mod geometry;
 pub mod id;
+pub mod invalidation;
 pub mod style;
 
 /// Re-export of the layout style type used in element descriptions.

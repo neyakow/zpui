@@ -13,6 +13,7 @@ zpui-core = { path = "../zpui-core" }
 zpui-element = { path = "../zpui-element" }
 zpui-input = { path = "../zpui-input" }
 zpui-layout = { path = "../zpui-layout" }
+zpui-state = { path = "../zpui-state" }
 thiserror = { workspace = true }
 
 [lints]

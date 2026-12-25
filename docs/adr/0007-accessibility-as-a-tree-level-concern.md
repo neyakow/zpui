@@ -1,6 +1,6 @@
 # ADR-0007: Accessibility is a tree-level concern
 
-- Status: Accepted; implementation deferred to Stage 5
+- Status: Accepted; implementation deferred to Stage 6
 - Date: 2026-12-25
 
 ## Context

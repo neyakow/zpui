@@ -29,7 +29,7 @@ only when its deliverables are implemented and tested; see
 - [x] Headless synthetic input submission and deterministic tests.
 - [x] Retained/immediate composition tested through one runtime.
 
-## Stage 3 — Frame scheduler & invalidation (current)
+## Stage 3 — Frame scheduler & invalidation ✅
 
 - [x] Typed invalidation flags with fixed dependency propagation.
 - [x] Deterministic phase order: input → animation → compose → layout → paint.
@@ -38,9 +38,22 @@ only when its deliverables are implemented and tested; see
 - [x] Frame result reporting and pending-work tracking.
 - [x] Animation/compose/paint callbacks as integration points.
 - [x] Resize, coalescing, error recovery and starvation tests.
-- [ ] Shared application-level state stores with change notifications.
 
-## Stage 4 — Layout, text and rendering
+## Stage 4 — Reactive application state (current)
+
+- [x] Typed single-threaded `StateStore` with `State<T>` handles and no `Clone`
+      requirement for values.
+- [x] Optional `PartialEq`-based change detection; unaffected states do not
+      notify.
+- [x] Subscription tokens with unsubscribe, clear, weak liveness and
+      element-instance ownership.
+- [x] Batching with nested batches, per-state coalescing and bounded
+      notification draining.
+- [x] Declared invalidation impact per state and cycle-free scheduler bridge.
+- [x] Unit, property and frame integration tests.
+- [ ] Selective cross-thread state notification adapter.
+
+## Stage 5 — Layout, text and rendering
 
 - [ ] Stable renderer interface (resources, pipelines, batches, scissoring).
 - [ ] First functional backend (wgpu; see ADR-0004).
@@ -49,7 +62,7 @@ only when its deliverables are implemented and tested; see
 - [ ] GPU profiling hooks and device-loss handling.
 - [ ] Benchmarks for layout and command generation.
 
-## Stage 5 — Interaction and widgets
+## Stage 6 — Interaction and widgets
 
 - [ ] Window lifecycle hooks (headless runtime remains intact).
 - [ ] Clipboard and IME boundaries (keyboard vocabulary already exists).
@@ -59,14 +72,14 @@ only when its deliverables are implemented and tested; see
 - [ ] Accessibility tree and AccessKit adapter (ADR-0007).
 - [ ] Text selection and cursor geometry.
 
-## Stage 6 — Advanced systems
+## Stage 7 — Advanced systems
 
 - [ ] Dedicated animation subsystem driven by the frame scheduler.
 - [ ] Docking, node graph, property inspector, code editor integration,
       timeline, color picker.
 - [ ] Devtools: tree inspector, layout overlay, profiling UI.
 
-## Stage 7 — Hardening
+## Stage 8 — Hardening
 
 - [ ] Stress, memory and regression tests.
 - [ ] Platform compatibility matrices (Windows, Linux, macOS).
@@ -77,7 +90,7 @@ only when its deliverables are implemented and tested; see
 ## Ordering rationale
 
 Layout and headless composition come first because they are fully testable
-without a GPU and determine the shape of every later subsystem. Scheduling is
-next because it defines when input, composition, layout and rendering happen
-without depending on a platform loop. Rendering and windowing follow once
-those phases are stable. Advanced widgets never block the runtime.
+without a GPU. Scheduling defines when work happens; application state then
+feeds that scheduler through explicit invalidation without creating a crate
+cycle. Rendering and windowing follow once those phases are stable. Advanced
+widgets never block the runtime.
