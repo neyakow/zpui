@@ -1,0 +1,18 @@
+[package]
+name = "zpui-runtime"
+description = "Headless ZPUI runtime: composition, reconciliation and layout scheduling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+zpui-core = { path = "../zpui-core" }
+zpui-element = { path = "../zpui-element" }
+zpui-layout = { path = "../zpui-layout" }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

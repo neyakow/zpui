@@ -1,0 +1,15 @@
+[package]
+name = "zpui-core"
+description = "Shared vocabulary types for ZPUI: geometry, color, identity and layout style"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+taffy = { workspace = true }
+
+[lints]
+workspace = true

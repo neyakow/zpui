@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+# Additional members are added when their subsystem actually lands (ADR-0001).
+members = ["crates/*", "examples/*"]
+
+[workspace.package]
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["ZPUI contributors"]
+publish = false
+
+[workspace.dependencies]
+taffy = "0.17"
+thiserror = "2"
+
+[workspace.lints.rust]
+# Every unsafe block must first be justified in an ADR and documented in place.
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

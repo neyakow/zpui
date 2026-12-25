@@ -1,0 +1,138 @@
+# ZPUI architecture
+
+This document describes the architecture as it exists **now** and the
+boundaries that future subsystems must respect. Decisions with long-term
+consequences are recorded in [docs/adr/](docs/adr/).
+
+## 1. Principles
+
+- Rust stable, explicit ownership, no global mutable UI state.
+- GPU-native rendering behind a backend-independent interface.
+- One hybrid UI model: retained and immediate modes converge on one tree.
+- Strict boundaries between description, state, reconciliation, layout,
+  interaction and rendering.
+- Correctness and testability before performance optimizations.
+
+## 2. Current topology
+
+```
+ application / widget code
+      │  compose(ElementSpec)
+      ▼
+ zpui-runtime ──owns──► zpui-element: ElementTree
+      │                    │  keyed reconciliation
+      │                    ▼  ElementNode + StateSlots
+      └────owns──────► zpui-layout ──► taffy
+                            │
+                            ▼  Rect
+```
+
+Dependency direction (arrows point at dependencies):
+
+```
+zpui-core  ◄── zpui-element ──► zpui-runtime ──► zpui-widgets (planned)
+    ▲             ▲                   ▲
+    │             └──────────┐        │
+zpui-layout ─────────────────┘   zpui-text / input / accessibility (planned)
+
+zpui-renderer (planned) ──► zpui-core
+backends/* (planned) ──► zpui-renderer
+```
+
+Rules:
+
+1. `zpui-core` depends only on small vocabulary crates (currently Taffy's
+   style types). It must not depend on any runtime subsystem.
+2. Element description must not depend on layout computation, rendering or
+   windowing. It may use style vocabulary from `zpui-core`.
+3. Layout depends on vocabulary only; it must never read the element tree.
+4. The runtime is the only component that owns both trees. It is headless.
+5. Graphics backends must implement a renderer interface and must never leak
+   backend-specific types through public APIs.
+6. Crates are added when the subsystem exists, not as empty placeholders.
+
+## 3. Hybrid composition model
+
+Both composition styles produce `ElementSpec` values:
+
+- **Retained mode:** applications keep their own state, rebuild specs when data
+  changes and call `Ui::compose`.
+- **Immediate mode:** applications rebuild the spec tree on every frame and
+  call the same `Ui::compose`.
+
+`ElementTree::reconcile` is the single convergence point:
+
+- Specs are matched against existing nodes by sibling key.
+- Unkeyed children use their positional index.
+- Same key + same kind → the node is updated in place and its `StateSlots`
+  survive.
+- Same key + different kind → the node and its subtree are replaced; the key
+  path still names the slot, but state is fresh.
+- Keys missing from the new spec → nodes are dropped and their state is
+  released.
+- Duplicate named keys are a hard error, not a silent overwrite.
+
+Element identity is a hash of the key path (`ElementId`). This makes identity
+independent of pointer addresses and stable across recompositions.
+
+## 4. Boundaries and ownership
+
+| Boundary | Owner | Responsibility |
+| --- | --- | --- |
+| UI description | `ElementSpec` | Immutable, cheaply cloneable values; no state |
+| UI state | `StateSlots` on each live `ElementNode` | Widget-local state with a deterministic lifecycle |
+| Reconciliation | `ElementTree` | Diff, preserve/replace nodes, validate keys |
+| Layout | `LayoutEngine` | Taffy node lifecycle, constraints, computed `Rect`s |
+| Interaction | *not implemented* | Event routing, focus, keyboard navigation |
+| Rendering | *not implemented* | Backend-independent command generation |
+
+Ownership rules:
+
+- One `Ui` owns one window's tree; there is no global singleton.
+- Props are immutable shared values (`Arc<dyn Any + Send + Sync>`); state is
+  exclusive and lives on the node.
+- Errors are returned, never swallowed. Debug assertions are not error
+  handling.
+- Public library code contains no `unsafe`; the workspace forbids it.
+- Hot paths avoid allocation where practical, but API clarity wins over
+  removing every allocation.
+
+## 5. Planned subsystem attachment points
+
+| Subsystem | Planned crate | Attaches at |
+| --- | --- | --- |
+| Renderer abstraction + first backend | `zpui-renderer`, `backends/wgpu` | Layout output (`Rect`, clipping) → draw commands |
+| Text and typography | `zpui-text` | `Ui::set_measure_handler` → glyph geometry and selection |
+| Input and focus | `zpui-input` | Hit testing over layout → element ids → events |
+| Windowing | `zpui-window` | Platform events → `Ui::compose` and frame scheduling |
+| Accessibility | `zpui-accessibility` | Element tree → semantic tree → AccessKit |
+| Widgets | `zpui-widgets` | `ElementSpec` components with typed state |
+| Animation / devtools | `zpui-animation`, `zpui-devtools` | Frame scheduler and introspection of the tree |
+
+## 6. Known technical risks
+
+- **Layout root sizing:** Taffy treats available space as a soft constraint.
+  A root with auto size shrink-wraps its content; callers that want to fill a
+  viewport must give the root an explicit size. This will be revisited when
+  windowing lands.
+- **Whole-tree layout rebuild:** `Ui::sync_layout` currently recreates all
+  layout nodes per composition. It is correct and bounded, but not suitable
+  for large trees; incremental syncing is a Stage 3/5 task.
+- **Identity hashing:** `ElementId` uses FNV-1a. Collisions are possible in
+  principle; kind checks reduce the impact but a stronger scheme may be needed
+  for very large trees.
+- **Text and IME:** shaping, bidi, fallback and IME need a dedicated crate;
+  no shaping code exists yet.
+- **GPU lifecycle:** device loss, synchronization and resource lifetime
+  become hard requirements once a backend exists.
+- **Property allocation:** every spec with props allocates an `Arc`; this is
+  acceptable now but must be measured before optimizing.
+
+## 7. Reproduction
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p headless-counter
+```
