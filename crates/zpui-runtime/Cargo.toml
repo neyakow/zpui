@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 zpui-core = { path = "../zpui-core" }
 zpui-element = { path = "../zpui-element" }
+zpui-input = { path = "../zpui-input" }
 zpui-layout = { path = "../zpui-layout" }
 thiserror = { workspace = true }
 

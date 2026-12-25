@@ -30,6 +30,16 @@ pub fn auto() -> Dimension {
     Dimension::auto()
 }
 
+/// Returns whether the style hides the element and its subtree.
+pub fn is_visible(style: &LayoutStyle) -> bool {
+    style.display != Display::None
+}
+
+/// Returns whether the style clips descendants to this element's bounds.
+pub fn clips_content(style: &LayoutStyle) -> bool {
+    style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container()
+}
+
 /// Extension methods for constructing [`LayoutStyle`] values.
 pub trait LayoutStyleExt: Sized {
     /// Creates an empty style using Taffy's defaults.
@@ -52,6 +62,15 @@ pub trait LayoutStyleExt: Sized {
 
     /// Sets the flex direction of this node.
     fn with_direction(self, direction: FlexDirection) -> Self;
+
+    /// Clips descendants to this node's bounds.
+    fn clipped(self) -> Self;
+
+    /// Hides this node and its subtree from layout and interaction.
+    fn hidden(self) -> Self;
+
+    /// Positions this node absolutely using left/top offsets.
+    fn absolute(self, left: f32, top: f32) -> Self;
 }
 
 impl LayoutStyleExt for LayoutStyle {
@@ -93,6 +112,24 @@ impl LayoutStyleExt for LayoutStyle {
         self.flex_direction = direction;
         self
     }
+
+    fn clipped(mut self) -> Self {
+        self.overflow.x = taffy::Overflow::Hidden;
+        self.overflow.y = taffy::Overflow::Hidden;
+        self
+    }
+
+    fn hidden(mut self) -> Self {
+        self.display = Display::None;
+        self
+    }
+
+    fn absolute(mut self, left: f32, top: f32) -> Self {
+        self.position = Position::Absolute;
+        self.inset.left = taffy::LengthPercentageAuto::length(left);
+        self.inset.top = taffy::LengthPercentageAuto::length(top);
+        self
+    }
 }
 
 #[cfg(test)]
@@ -106,6 +143,18 @@ mod tests {
         assert_eq!(style.flex_direction, FlexDirection::Row);
         assert_eq!(style.size.width, Dimension::length(10.0));
         assert_eq!(style.size.height, Dimension::percent(0.5));
+    }
+
+    #[test]
+    fn visibility_and_clipping_from_style() {
+        assert!(is_visible(&LayoutStyle::style()));
+        assert!(!clips_content(&LayoutStyle::style()));
+        let mut hidden = LayoutStyle::style();
+        hidden.display = Display::None;
+        assert!(!is_visible(&hidden));
+        let clipped = LayoutStyle::style().clipped();
+        assert!(clips_content(&clipped));
+        assert!(!is_visible(&LayoutStyle::style().hidden()));
     }
 
     #[test]

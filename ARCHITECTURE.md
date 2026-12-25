@@ -20,11 +20,14 @@ consequences are recorded in [docs/adr/](docs/adr/).
       │  compose(ElementSpec)
       ▼
  zpui-runtime ──owns──► zpui-element: ElementTree
-      │                    │  keyed reconciliation
-      │                    ▼  ElementNode + StateSlots
-      └────owns──────► zpui-layout ──► taffy
-                            │
-                            ▼  Rect
+      │  │                 │  keyed reconciliation
+      │  │                 ▼  ElementNode (state, focusability, instance)
+      │  ├────owns────► zpui-layout ──► taffy ──► Rect
+      │  └────builds──► zpui-input: HitScene ──► ElementId
+      │                        ▲
+      └──── focus / hover ────┘
+
+ platform adapter ──► zpui-input::Event ──► Ui::submit_event
 ```
 
 Dependency direction (arrows point at dependencies):
@@ -32,9 +35,11 @@ Dependency direction (arrows point at dependencies):
 ```
 zpui-core  ◄── zpui-element ──► zpui-runtime ──► zpui-widgets (planned)
     ▲             ▲                   ▲
-    │             └──────────┐        │
-zpui-layout ─────────────────┘   zpui-text / input / accessibility (planned)
+    │             │                   └──► zpui-input
+    │             └──────────┐                │
+zpui-layout ─────────────────┘                └──► zpui-core
 
+zpui-text / accessibility (planned) ──► zpui-core
 zpui-renderer (planned) ──► zpui-core
 backends/* (planned) ──► zpui-renderer
 ```
@@ -50,6 +55,8 @@ Rules:
 5. Graphics backends must implement a renderer interface and must never leak
    backend-specific types through public APIs.
 6. Crates are added when the subsystem exists, not as empty placeholders.
+7. Input vocabulary and hit testing are pure and GPU-independent; the runtime
+   is the only component that joins input state to the element tree.
 
 ## 3. Hybrid composition model
 
@@ -83,7 +90,8 @@ independent of pointer addresses and stable across recompositions.
 | UI state | `StateSlots` on each live `ElementNode` | Widget-local state with a deterministic lifecycle |
 | Reconciliation | `ElementTree` | Diff, preserve/replace nodes, validate keys |
 | Layout | `LayoutEngine` | Taffy node lifecycle, constraints, computed `Rect`s |
-| Interaction | *not implemented* | Event routing, focus, keyboard navigation |
+| Interaction | `zpui-input` + `zpui-runtime` | Typed events, hit scene, three-phase dispatch |
+| Focus | `zpui-runtime` | Instance-token ownership, traversal, keyboard routing |
 | Rendering | *not implemented* | Backend-independent command generation |
 
 Ownership rules:
@@ -103,8 +111,8 @@ Ownership rules:
 | --- | --- | --- |
 | Renderer abstraction + first backend | `zpui-renderer`, `backends/wgpu` | Layout output (`Rect`, clipping) → draw commands |
 | Text and typography | `zpui-text` | `Ui::set_measure_handler` → glyph geometry and selection |
-| Input and focus | `zpui-input` | Hit testing over layout → element ids → events |
-| Windowing | `zpui-window` | Platform events → `Ui::compose` and frame scheduling |
+| Input and focus | `zpui-input` (implemented core) | Platform adapters translate native events into ZPUI events; clipboard and IME remain |
+| Windowing | `zpui-window` | Platform events → `Ui::submit_event`/`Ui::compose` and frame scheduling |
 | Accessibility | `zpui-accessibility` | Element tree → semantic tree → AccessKit |
 | Widgets | `zpui-widgets` | `ElementSpec` components with typed state |
 | Animation / devtools | `zpui-animation`, `zpui-devtools` | Frame scheduler and introspection of the tree |
@@ -127,6 +135,10 @@ Ownership rules:
   become hard requirements once a backend exists.
 - **Property allocation:** every spec with props allocates an `Arc`; this is
   acceptable now but must be measured before optimizing.
+- **Pointer capture and gestures:** hit testing is geometric only; no capture,
+  multi-touch gestures or transformed/rounded hit regions yet.
+- **Event handlers:** dispatch is observed by one global callback with the
+  current element in `Dispatch`; per-element handler registration is deferred.
 
 ## 7. Reproduction
 

@@ -25,10 +25,13 @@ only when its deliverables are implemented and tested; see
 - [ ] Public API review and property-based tests for the reconciler.
 - [ ] Incremental layout synchronization (currently a full rebuild).
 
-## Stage 2 — Hybrid runtime
+## Stage 2 — Event & input infrastructure (in progress)
 
-- [ ] Event dispatch to element ids and hit testing.
-- [ ] Focus model and keyboard navigation.
+- [x] Platform-neutral typed event model with metadata and modifiers.
+- [x] Deterministic, GPU-independent hit testing with clipping and stacking.
+- [x] Three-phase capture/target/bubble dispatch with cancellation.
+- [x] Focus ownership, traversal, invalidation and keyboard routing.
+- [x] Headless synthetic event submission and deterministic integration tests.
 - [ ] Frame scheduler with explicit invalidation.
 - [ ] Shared application-level state stores with change notifications.
 - [ ] Window lifecycle hooks (headless runtime remains intact).
@@ -45,7 +48,7 @@ only when its deliverables are implemented and tested; see
 
 ## Stage 4 — Interaction and widgets
 
-- [ ] Input subsystem: pointer, keyboard, clipboard, IME boundaries.
+- [ ] Clipboard and IME boundaries (pointer/keyboard vocabulary already exists).
 - [ ] Core widgets: Button, Label, TextInput, Checkbox, RadioButton, Dropdown,
       ScrollView, VirtualList, TreeView, DataGrid, Tabs, Dialog, Menu, Tooltip,
       SplitView.

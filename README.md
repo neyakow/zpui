@@ -5,10 +5,12 @@ developer tools and other demanding graphical software. ZPUI is independent of
 GPUI: its composition model, runtime, renderer abstraction and widget layer are
 designed from scratch.
 
-**Current status: early foundation (Stage 1).** The headless composition →
-reconciliation → layout pipeline works and is tested. There is no window,
-event loop, text shaping or GPU renderer yet. See [STATUS.md](STATUS.md) for
-verified results and [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current status: early foundation with headless input (Stage 2 in progress).**
+The composition → reconciliation → layout pipeline, typed event dispatch,
+hit testing and focus management work and are tested without a window. There
+is no platform adapter, text shaping, GPU renderer or frame scheduler yet.
+See [STATUS.md](STATUS.md) for verified results and [ROADMAP.md](ROADMAP.md)
+for what comes next.
 
 ## Workspace
 
@@ -16,12 +18,13 @@ verified results and [ROADMAP.md](ROADMAP.md) for what comes next.
 | --- | --- |
 | `zpui-core` | Geometry, color, identity and layout style vocabulary |
 | `zpui-layout` | Taffy-backed, GPU-independent layout engine |
+| `zpui-input` | Platform-neutral events, phases and pure hit testing |
 | `zpui-element` | Element specs, retained tree, keyed reconciliation, per-element state |
 | `zpui-runtime` | Headless `Ui`: composition, scheduling and layout |
 | `headless-counter` | Runnable example (example crate) |
 
-Renderer, text, input, window, accessibility, widget, animation and devtools
-crates are intentionally not created until their subsystems are implemented.
+Renderer, text, window, accessibility, widget, animation and devtools crates
+are intentionally not created until their subsystems are implemented.
 
 ## Example
 
@@ -34,8 +37,13 @@ struct Window;
 
 let spec = ElementSpec::new::<Window>()
     .with_style(LayoutStyle::fixed(200.0, 40.0));
-let ui = Ui::new(spec, Size::new(200.0, 40.0)).unwrap();
+let mut ui = Ui::new(spec, Size::new(200.0, 40.0)).unwrap();
 println!("{:?}", ui.root_rect());
+
+// Synthetic input works without any window or platform backend.
+ui.set_event_handler(|event, _| println!("{:?}", event.event));
+ui.submit_event(Event::pointer_moved(Point::new(10.0, 10.0)))
+    .unwrap();
 ```
 
 Run the complete example:

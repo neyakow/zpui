@@ -72,6 +72,10 @@ pub struct ElementSpec {
     pub style: LayoutStyle,
     /// Opaque properties, if any.
     pub props: Option<Props>,
+    /// Whether this element can own keyboard focus.
+    pub focusable: bool,
+    /// Whether pointer hit testing may target this element.
+    pub interactive: bool,
     /// Ordered children.
     pub children: Vec<ElementSpec>,
 }
@@ -84,8 +88,25 @@ impl ElementSpec {
             kind: ElementKind::of::<T>(),
             style: LayoutStyle::default(),
             props: None,
+            focusable: false,
+            interactive: true,
             children: Vec::new(),
         }
+    }
+
+    /// Declares whether this element can own keyboard focus.
+    pub fn with_focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
+        self
+    }
+
+    /// Declares whether pointer hit testing may target this element.
+    ///
+    /// Children of a non-interactive element can still be hit; the parent
+    /// remains part of their event path.
+    pub fn with_interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
+        self
     }
 
     /// Sets the sibling key.
@@ -130,6 +151,16 @@ mod tests {
         struct Other;
         assert_eq!(ElementKind::of::<Button>(), ElementKind::of::<Button>());
         assert_ne!(ElementKind::of::<Button>(), ElementKind::of::<Other>());
+    }
+
+    #[test]
+    fn interaction_metadata_defaults_and_builders() {
+        let spec = ElementSpec::new::<Button>();
+        assert!(!spec.focusable);
+        assert!(spec.interactive);
+        let spec = spec.with_focusable(true).with_interactive(false);
+        assert!(spec.focusable);
+        assert!(!spec.interactive);
     }
 
     #[test]

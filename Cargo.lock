@@ -150,6 +150,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "zpui-input"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "zpui-core",
+]
+
+[[package]]
 name = "zpui-layout"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -165,5 +172,6 @@ dependencies = [
  "thiserror",
  "zpui-core",
  "zpui-element",
+ "zpui-input",
  "zpui-layout",
 ]

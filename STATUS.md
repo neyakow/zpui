@@ -1,75 +1,96 @@
 # Status
 
-## Cycle 1 — Stage 0 audit and Stage 1 foundation (current)
+## Cycle 2 — Stage 2 event & input infrastructure (current)
 
-### Implemented features
+Cycle 1 (Stage 0 audit and Stage 1 foundation) is recorded in the
+[CHANGELOG](CHANGELOG.md); its 30 tests were green before this cycle began.
 
-- Cargo workspace with stable Rust (edition 2024), shared metadata, strict
-  lints (`unsafe_code = "forbid"`, `missing_docs = "warn"`).
-- `zpui-core`: logical-pixel geometry with hit testing and intersection,
-  sRGBA color, key-path element identity, and a Taffy-backed style vocabulary
-  with builders.
-- `zpui-layout`: owned Taffy tree with node lifecycle, dirty tracking,
-  deterministic flex/grid layout, intrinsic-size measure callback and
-  GPU-free tests.
-- `zpui-element`: immutable element specs, typed props, retained element tree,
-  keyed reconciliation with stable identity and state lifecycle, and typed
-  per-element state slots.
-- `zpui-runtime`: headless `Ui` owning the element and layout trees, with
-  `compose` → reconcile → layout, resize, rect lookup and a measure hook.
-- Runnable `headless-counter` example showing state surviving recomposition.
-- Architecture documents, roadmap, initial ADRs, changelog and CI workflow.
+### Implemented functionality
 
-### Files and modules changed
+- New `zpui-input` crate: typed `Event` enum (pointer move/down/up/enter/leave/
+  cancel, key down/up, text input, focus in/out), `EventMeta` (monotonic
+  timestamp + Shift/Control/Alt/Meta), `Modifiers`, `Key`/`NamedKey`,
+  `Phase`, `Dispatch<'_>` and `EventContext::stop_propagation`.
+- Pure hit testing over a `HitScene` snapshot: reverse document order gives
+  descendants and later siblings priority; bounds, inherited clipping,
+  visibility and interactivity are enforced. Includes a deterministic
+  property test over 2,000 generated scenes.
+- `zpui-element` metadata additions: `focusable`, `interactive`, per-node
+  `instance` tokens and reusable `path_to_into` for event paths. Existing
+  builder-based construction remains source compatible.
+- `zpui-runtime` integration: hit snapshot rebuilding on `new`/`compose`/
+  `set_available`, `Ui::submit_event` for synthetic input, capture → target →
+  bubble dispatch with cancellation, hover enter/leave synthesis, focus
+  ownership with instance-token invalidation, focus traversal and keyboard
+  routing to the focused element (or root when unfocused).
+- Four new ADRs (0009–0012) and updated architecture/roadmap documentation.
 
-- Root: `Cargo.toml`, `rustfmt.toml`, `README.md`, `ARCHITECTURE.md`,
-  `ROADMAP.md`, `STATUS.md`, `CHANGELOG.md`, `.github/workflows/ci.yml`.
-- `crates/zpui-core/`: `Cargo.toml`, `src/{lib,geometry,color,id,style}.rs`.
-- `crates/zpui-layout/`: `Cargo.toml`, `src/lib.rs`.
-- `crates/zpui-element/`: `Cargo.toml`, `src/{lib,spec,state,tree}.rs`.
-- `crates/zpui-runtime/`: `Cargo.toml`, `src/lib.rs`,
-  `tests/hybrid_pipeline.rs`.
-- `examples/headless_counter/`: `Cargo.toml`, `src/main.rs`.
-- `docs/adr/`: ADR-0001 through ADR-0008.
+### Architectural changes
 
-### Tests executed
+```
+platform adapter → zpui-input::Event → Ui::submit_event
+                                        │
+Ui::compose → reconcile → layout → HitScene → hit_test → ElementId
+                                        │
+                              focus/hover + dispatch path
+```
+
+`zpui-input` depends only on `zpui-core`. Event processing has no dependency on
+rendering, windowing or GPU resources. Dispatch borrows the submitted event and
+reuses path/traversal buffers.
+
+### Files changed
+
+- Root: `ARCHITECTURE.md`, `ROADMAP.md`, `STATUS.md`, `CHANGELOG.md`, `README.md`.
+- New crate: `crates/zpui-input/` (`Cargo.toml`, `src/{lib,event,hit_test}.rs`).
+- `crates/zpui-core/src/style.rs`: visibility/clipping helpers and builders.
+- `crates/zpui-element/`: `src/spec.rs`, `src/tree.rs` (metadata, instances,
+  path utility, tests).
+- `crates/zpui-runtime/`: `Cargo.toml`, `src/{lib,focus,dispatch}.rs`,
+  `tests/{input_and_focus,focus_runtime}.rs`.
+- `docs/adr/0009` through `docs/adr/0012`.
+
+### Tests executed and results
 
 | Command | Result |
 | --- | --- |
-| `cargo test --workspace` | 30 passed, 0 failed (core 9, layout 7, element 10, runtime integration 4) |
-| `cargo clippy --workspace --all-targets -- -D warnings` | passed, no warnings |
-| `cargo fmt --all -- --check` | passed |
-| `cargo run -p headless-counter` | ran; three frames printed with state 1 → 2 → 3 and stable rects |
+| `cargo fmt --all -- --check` | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | exit 0, no warnings |
+| `cargo test --workspace` | exit 0; **57 passed, 0 failed** |
 
-Local environment caveat: the active `stable-x86_64-pc-windows-msvc` toolchain
-cannot link here because the MSVC C++ build tools are not installed and Git
-Bash's GNU `link.exe` shadows the MSVC linker. Verification above used
-`RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu`. CI runs stable on Windows,
-Linux and macOS with proper linkers; CI itself has not been executed locally.
+Breakdown: core 10, element 14, input 10, layout 7, runtime unit 1, runtime
+integration 15 (`hybrid_pipeline` 4, `input_and_focus` 5, `focus_runtime` 6).
+Coverage includes hit testing (nested, overlapping, clipped, hidden,
+non-interactive), propagation order/cancellation, keyboard routing, focus
+transitions/invalidation, stale ids and invalid focus requests.
+
+Local environment caveat unchanged from Cycle 1: verification used
+`RUSTUP_TOOLCHAIN=1.99.1-x86_64-pc-windows-gnu` because the active MSVC
+toolchain cannot link here. CI has not been executed locally.
 
 ### Known limitations
 
-- No windows, events, focus, input, accessibility, text shaping or GPU
-  rendering. These are scheduled, not stubbed.
-- Layout nodes are fully rebuilt on every composition; large trees will be
-  slow. Correctness is established before incremental syncing.
-- `available` space is a soft constraint: an auto-sized root shrinks to its
-  content instead of filling the viewport.
-- Element ids use FNV-1a; collisions are theoretically possible.
-- Props allocate one `Arc` per spec with props.
-- `set_available` only recomputes layout; it does not change a root's explicit
-  size.
+- No platform adapter, window, GPU renderer, text shaping, clipboard or IME.
+- Event handlers are registered once per `Ui` with `set_event_handler`; there
+  is no per-element handler registration yet (dispatch carries `current`).
+- No pointer capture, gestures, transforms or non-rectangular hit regions.
+- `PointerEnter`/`PointerLeave` submitted externally are routed by hit test;
+  hover changes are synthesized only by `PointerMoved`.
+- Removing a focused element clears ownership; a `FocusOut` cannot be
+  delivered to a target that no longer exists.
+- Hit scene and layout nodes are rebuilt on every composition.
+- No frame scheduler or shared application-level state stores yet.
 
 ### Remaining technical debt
 
-- Incremental layout synchronization and dirty-subtree scheduling.
-- Property-based tests for reconciliation and key-path hashing.
-- Benchmark harness for layout and reconciliation.
-- Public API documentation pass and semver policy.
-- Renderer abstraction and backend selection (ADR-0004).
+- Incremental layout/hit-scene synchronization.
+- Per-element event handlers and pointer capture.
+- Property-based tests for reconciliation (hit testing now has one).
+- Benchmark harness for dispatch and layout.
+- API stability review and complete documentation pass.
 
 ### Next concrete implementation task
 
-Stage 2: introduce an event-input boundary and hit testing over layout rects
-so pointer and keyboard events can be routed to `ElementId`s without a window.
-This is the prerequisite for focus management and widgets.
+Implement the frame scheduler with explicit invalidation: a deterministic
+frame loop that batches composition, layout and event delivery, so window
+adapters and animation can attach without duplicating scheduling logic.

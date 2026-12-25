@@ -1,21 +1,31 @@
 //! Headless UI runtime.
 //!
-//! [`Ui`] owns the retained element tree and its layout tree, and drives the
-//! compose → reconcile → layout pipeline. It deliberately knows nothing about
-//! windows, events or GPU resources: those subsystems will attach to this core
-//! in later stages.
+//! [`Ui`] owns the retained element tree, its layout tree and a current hit
+//! test snapshot, and drives the compose → reconcile → layout pipeline. Event
+//! submission and focus management work without a window or GPU; platform
+//! adapters translate native events into [`zpui_input::Event`] values and pass
+//! them to [`Ui::submit_event`].
 //!
 //! Retained callers compose when their data changes. Immediate-mode callers
 //! compose every frame. Both use [`Ui::compose`] and therefore share exactly
 //! the same reconciliation and layout path (see ADR-0003).
 
+mod dispatch;
+mod focus;
+
 use std::collections::HashMap;
 
-use zpui_core::geometry::{Rect, Size};
+use zpui_core::geometry::{Point, Rect, Size};
 use zpui_core::id::ElementId;
-use zpui_core::style::LayoutStyle;
-use zpui_element::{ElementSpec, ElementTree, ReconcileError, StateSlots};
+use zpui_core::style::{LayoutStyle, clips_content, is_visible};
+use zpui_element::{ElementNode, ElementSpec, ElementTree, ReconcileError, StateSlots};
+use zpui_input::{EventContext, HitNode, HitScene};
 use zpui_layout::{LayoutEngine, LayoutError, LayoutNode, MeasureRequest, Result as LayoutResult};
+
+use dispatch::EventHandler;
+use focus::FocusRecord;
+
+pub use focus::FocusError;
 
 /// Errors produced by the headless runtime.
 #[derive(Debug, thiserror::Error)]
@@ -26,6 +36,9 @@ pub enum UiError {
     /// The layout engine failed.
     #[error(transparent)]
     Layout(#[from] LayoutError),
+    /// A focus request named an invalid or non-focusable element.
+    #[error(transparent)]
+    Focus(#[from] FocusError),
 }
 
 /// Result type for runtime operations.
@@ -35,8 +48,8 @@ type MeasureHandler = dyn FnMut(MeasureRequest, ElementId) -> Size;
 
 /// A headless UI instance.
 ///
-/// One `Ui` corresponds to one logical window's content. It owns all element
-/// and layout state; no global mutable state is involved.
+/// One `Ui` corresponds to one logical window's content. It owns all element,
+/// layout and interaction state; no global mutable state is involved.
 pub struct Ui {
     tree: ElementTree,
     layout: LayoutEngine,
@@ -45,6 +58,13 @@ pub struct Ui {
     root_layout: LayoutNode,
     available: Size,
     measure_handler: Option<Box<MeasureHandler>>,
+    hit_scene: HitScene,
+    event_handler: Option<Box<EventHandler>>,
+    context: EventContext,
+    path_buf: Vec<ElementId>,
+    focus: Option<FocusRecord>,
+    hover: Option<ElementId>,
+    focus_buf: Vec<ElementId>,
 }
 
 impl Ui {
@@ -63,9 +83,17 @@ impl Ui {
             root_layout,
             available,
             measure_handler: None,
+            hit_scene: HitScene::new(),
+            event_handler: None,
+            context: EventContext::default(),
+            path_buf: Vec::new(),
+            focus: None,
+            hover: None,
+            focus_buf: Vec::new(),
         };
         runtime.sync_layout()?;
         runtime.compute_layout()?;
+        runtime.build_hit_scene()?;
         Ok(runtime)
     }
 
@@ -81,17 +109,21 @@ impl Ui {
         self.measure_handler = Some(Box::new(handler));
     }
 
-    /// Updates the available space and recomputes layout.
+    /// Updates the available space and recomputes layout and hit testing.
     pub fn set_available(&mut self, available: Size) -> Result<()> {
         self.available = available;
-        self.compute_layout()
+        self.compute_layout()?;
+        self.build_hit_scene()
     }
 
-    /// Applies a new description, then reconciles and lays out the tree.
+    /// Applies a new description, then reconciles, lays out and refreshes input state.
     pub fn compose(&mut self, spec: ElementSpec) -> Result<()> {
         self.tree.reconcile(spec)?;
         self.sync_layout()?;
-        self.compute_layout()
+        self.compute_layout()?;
+        self.build_hit_scene()?;
+        self.invalidate_focus();
+        Ok(())
     }
 
     /// Borrows the retained tree.
@@ -117,6 +149,14 @@ impl Ui {
             .expect("root layout is computed by new/compose")
     }
 
+    /// Resolves the topmost interactive element under a logical point.
+    ///
+    /// Results come from the snapshot rebuilt by the last `new`, `compose` or
+    /// `set_available`, so they never name a detached element.
+    pub fn hit_test(&self, point: Point) -> Option<ElementId> {
+        zpui_input::hit_test(&self.hit_scene, point)
+    }
+
     fn sync_layout(&mut self) -> LayoutResult<()> {
         // The first implementation rebuilds the layout tree wholesale. It is
         // correct and bounded by the element count; incremental syncing is a
@@ -135,7 +175,7 @@ impl Ui {
 
     fn sync_node(
         layout: &mut LayoutEngine,
-        node: &zpui_element::ElementNode,
+        node: &ElementNode,
         by_id: &mut HashMap<ElementId, LayoutNode>,
         by_layout: &mut HashMap<LayoutNode, ElementId>,
     ) -> LayoutResult<LayoutNode> {
@@ -176,12 +216,65 @@ impl Ui {
             })
             .map_err(UiError::from)
     }
+
+    fn build_hit_scene(&mut self) -> Result<()> {
+        let mut scene = HitScene::with_capacity(self.layout_by_id.len());
+        let viewport = Rect::from_size(self.available);
+        Self::append_hit_nodes(
+            &self.tree.root,
+            &self.layout,
+            &self.layout_by_id,
+            viewport,
+            &mut scene,
+        )?;
+        self.hit_scene = scene;
+        Ok(())
+    }
+
+    fn append_hit_nodes(
+        node: &ElementNode,
+        layout: &LayoutEngine,
+        by_id: &HashMap<ElementId, LayoutNode>,
+        inherited_clip: Rect,
+        scene: &mut HitScene,
+    ) -> Result<()> {
+        if !is_visible(&node.style) {
+            return Ok(());
+        }
+        let Some(&handle) = by_id.get(&node.id) else {
+            return Ok(());
+        };
+        let rect = layout.rect(handle)?;
+        let own_clip = inherited_clip
+            .intersect(rect)
+            .unwrap_or_else(|| Rect::from_size(Size::ZERO));
+        scene.push(HitNode {
+            id: node.id,
+            rect,
+            clip: inherited_clip,
+            visible: true,
+            interactive: node.interactive,
+        });
+        let child_clip = if clips_content(&node.style) {
+            own_clip
+        } else {
+            inherited_clip
+        };
+        for child in &node.children {
+            Self::append_hit_nodes(child, layout, by_id, child_clip, scene)?;
+        }
+        Ok(())
+    }
 }
 
-/// Helpers for constructing specs in tests and examples.
+/// Helpers for constructing specs and submitting events.
 pub mod prelude {
     pub use zpui_core::geometry::{Point, Rect, Size};
     pub use zpui_core::id::Key;
     pub use zpui_core::style::{LayoutStyle, LayoutStyleExt};
     pub use zpui_element::{ElementSpec, Props};
+    pub use zpui_input::{
+        Dispatch, Event, EventContext, Key as KeyboardKey, Modifiers, NamedKey, Phase,
+        PointerButton,
+    };
 }

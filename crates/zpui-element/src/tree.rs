@@ -24,6 +24,11 @@ pub type Result<T> = core::result::Result<T, ReconcileError>;
 pub struct ElementNode {
     /// Stable identity derived from the path of sibling keys.
     pub id: ElementId,
+    /// Increments whenever a new occupant is created for this key path.
+    ///
+    /// Focus ownership records this value so a replaced element cannot keep
+    /// focus merely because its key path is unchanged.
+    pub instance: u64,
     /// Key relative to the parent.
     pub key: Key,
     /// Component type occupying this node.
@@ -32,6 +37,10 @@ pub struct ElementNode {
     pub style: LayoutStyle,
     /// Current properties; replaced on update.
     pub props: Option<Props>,
+    /// Whether this node may own keyboard focus.
+    pub focusable: bool,
+    /// Whether pointer hit testing may target this node.
+    pub interactive: bool,
     /// State owned by the live node.
     pub state: StateSlots,
     /// Ordered child nodes.
@@ -44,14 +53,18 @@ pub struct ElementTree {
     /// The root node, whose identity is always [`ElementId::ROOT`].
     pub root: ElementNode,
     generation: u64,
+    next_instance: u64,
 }
 
 impl ElementTree {
     /// Builds a tree from an initial description.
     pub fn new(spec: ElementSpec) -> Result<Self> {
+        let mut next_instance = 1;
+        let root = Self::build(ElementId::ROOT, spec, &mut next_instance)?;
         Ok(Self {
-            root: Self::build(ElementId::ROOT, spec)?,
+            root,
             generation: 1,
+            next_instance,
         })
     }
 
@@ -62,9 +75,14 @@ impl ElementTree {
     /// path still names the same slot, but its state is fresh.
     pub fn reconcile(&mut self, spec: ElementSpec) -> Result<()> {
         if self.root.kind == spec.kind {
-            Self::update(&mut self.root, ElementId::ROOT, spec)?;
+            Self::update(
+                &mut self.root,
+                ElementId::ROOT,
+                spec,
+                &mut self.next_instance,
+            )?;
         } else {
-            self.root = Self::build(ElementId::ROOT, spec)?;
+            self.root = Self::build(ElementId::ROOT, spec, &mut self.next_instance)?;
         }
         self.generation += 1;
         Ok(())
@@ -73,6 +91,30 @@ impl ElementTree {
     /// Returns the number of descriptions applied so far, starting at one.
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Writes the path of element ids from the root to `id` into `out`.
+    ///
+    /// `out` is cleared first and reused across calls so event dispatch does
+    /// not allocate in the steady state. Returns `false` and leaves `out`
+    /// empty when the id is not in the tree.
+    pub fn path_to_into(&self, id: ElementId, out: &mut Vec<ElementId>) -> bool {
+        out.clear();
+        Self::find_path(&self.root, id, out)
+    }
+
+    fn find_path(node: &ElementNode, id: ElementId, out: &mut Vec<ElementId>) -> bool {
+        out.push(node.id);
+        if node.id == id {
+            return true;
+        }
+        for child in &node.children {
+            if Self::find_path(child, id, out) {
+                return true;
+            }
+        }
+        out.pop();
+        false
     }
 
     /// Finds a node by stable identity.
@@ -101,30 +143,43 @@ impl ElementTree {
             .find_map(|child| Self::find_mut(child, id))
     }
 
-    fn build(id: ElementId, spec: ElementSpec) -> Result<ElementNode> {
+    fn build(id: ElementId, spec: ElementSpec, next_instance: &mut u64) -> Result<ElementNode> {
+        let instance = *next_instance;
+        *next_instance += 1;
         let mut node = ElementNode {
             id,
+            instance,
             key: spec.key.clone(),
             kind: spec.kind,
             style: spec.style,
             props: spec.props,
+            focusable: spec.focusable,
+            interactive: spec.interactive,
             state: StateSlots::new(),
             children: Vec::new(),
         };
-        Self::reconcile_children(id, &mut node.children, spec.children)?;
+        Self::reconcile_children(id, &mut node.children, spec.children, next_instance)?;
         Ok(node)
     }
 
-    fn update(node: &mut ElementNode, id: ElementId, spec: ElementSpec) -> Result<()> {
+    fn update(
+        node: &mut ElementNode,
+        id: ElementId,
+        spec: ElementSpec,
+        next_instance: &mut u64,
+    ) -> Result<()> {
         node.style = spec.style;
         node.props = spec.props;
-        Self::reconcile_children(id, &mut node.children, spec.children)
+        node.focusable = spec.focusable;
+        node.interactive = spec.interactive;
+        Self::reconcile_children(id, &mut node.children, spec.children, next_instance)
     }
 
     fn reconcile_children(
         parent_id: ElementId,
         old: &mut Vec<ElementNode>,
         children: Vec<ElementSpec>,
+        next_instance: &mut u64,
     ) -> Result<()> {
         // Unkeyed children are identified by position. Named keys are kept.
         let mut specs = Vec::with_capacity(children.len());
@@ -151,12 +206,12 @@ impl ElementTree {
             let node = match reusable.remove(&spec.key) {
                 Some(mut existing) if existing.kind == spec.kind => {
                     existing.id = child_id;
-                    Self::update(&mut existing, child_id, spec)?;
+                    Self::update(&mut existing, child_id, spec, next_instance)?;
                     existing
                 }
                 // A different kind at the same key is a different element:
                 // dropping it also drops its state and its subtree.
-                _ => Self::build(child_id, spec)?,
+                _ => Self::build(child_id, spec, next_instance)?,
             };
             result.push(node);
         }
@@ -290,6 +345,48 @@ mod tests {
         assert!(matches!(result, Err(ReconcileError::DuplicateKey(_))));
         assert_eq!(tree.generation(), before);
         assert_eq!(tree.root.children.len(), 1);
+    }
+
+    #[test]
+    fn path_to_into_returns_document_path_and_reuses_buffer() {
+        let nested = ElementSpec::new::<Panel>()
+            .with_key("outer")
+            .child(button("inner", 10.0));
+        let tree = ElementTree::new(panel(vec![nested])).unwrap();
+        let target = tree.root.children[0].children[0].id;
+        let mut buffer = vec![ElementId::ROOT];
+        assert!(tree.path_to_into(target, &mut buffer));
+        assert_eq!(buffer.len(), 3);
+        assert_eq!(buffer[0], ElementId::ROOT);
+        assert_eq!(buffer[1], tree.root.children[0].id);
+        assert_eq!(buffer[2], target);
+
+        assert!(!tree.path_to_into(ElementId::ROOT.child(&Key::from("absent")), &mut buffer));
+        assert!(buffer.is_empty());
+    }
+
+    #[test]
+    fn instance_survives_update_and_changes_on_replacement() {
+        let mut tree = ElementTree::new(panel(vec![button("slot", 10.0)])).unwrap();
+        let original = tree.root.children[0].instance;
+        tree.reconcile(panel(vec![button("slot", 20.0)])).unwrap();
+        assert_eq!(tree.root.children[0].instance, original);
+
+        let replacement = ElementSpec::new::<Label>().with_key("slot");
+        tree.reconcile(panel(vec![replacement])).unwrap();
+        assert_ne!(tree.root.children[0].instance, original);
+    }
+
+    #[test]
+    fn interaction_metadata_is_reconciled() {
+        let mut tree = ElementTree::new(panel(vec![button("slot", 10.0)])).unwrap();
+        assert!(tree.root.children[0].interactive);
+        assert!(!tree.root.children[0].focusable);
+        let mut spec = button("slot", 10.0);
+        spec = spec.with_focusable(true).with_interactive(false);
+        tree.reconcile(panel(vec![spec])).unwrap();
+        assert!(tree.root.children[0].focusable);
+        assert!(!tree.root.children[0].interactive);
     }
 
     #[test]

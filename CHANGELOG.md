@@ -4,6 +4,24 @@ All notable changes to ZPUI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 prerelease semantic versions.
 
+## [0.1.0-alpha.2] — Stage 2 event & input infrastructure
+
+### Added
+
+- `zpui-input`: platform-neutral typed events, metadata, modifiers, phases,
+  dispatch context and a pure hit-test scene.
+- Runtime event submission (`Ui::submit_event`), three-phase dispatch with
+  cancellation, hover enter/leave synthesis and keyboard routing.
+- Focus ownership with instance tokens, focus traversal, focus invalidation
+  after reconciliation, and `focusable`/`interactive` element metadata.
+- ADRs 0009–0012 and deterministic integration/property tests.
+
+### Changed
+
+- `ElementNode` gained `instance`, `focusable` and `interactive`; builders keep
+  existing construction code source compatible.
+- Architecture and roadmap updated for the input/focus boundaries.
+
 ## [0.1.0-alpha.1] — Stage 1 foundation
 
 ### Added
@@ -16,10 +34,6 @@ prerelease semantic versions.
 - `headless-counter` example and cross-crate integration tests.
 - Architecture, roadmap, status, ADRs and CI workflow.
 
-### Changed
-
-- Initial repository scaffold replaced with a modular workspace.
-
 ### Notes
 
-- No rendering, windowing, text or input implementations exist yet.
+- No rendering, windowing, text or platform input implementations exist yet.
