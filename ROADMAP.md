@@ -59,7 +59,9 @@ only when its deliverables are implemented and tested; see
 - [x] Tinted textured quads and alpha blending in the wgpu backend.
 - [x] CPU tests for Latin, Vietnamese, Arabic, Japanese and fallback.
 - [x] GPU pixel tests for glyphs, multiple lines, updates and scaling.
-- [ ] Text selection/cursor geometry and IME integration.
+- [x] Text position model with affinity, hit testing, caret and selection
+      geometry, and navigation primitives (ADR-0027).
+- [ ] Text editing model, clipboard and IME integration.
 - [ ] Variable-font axis control and inline mixed-size spans.
 
 ## Stage 7 — Windowing and widgets

@@ -5,6 +5,12 @@ use zpui_core::geometry::Size;
 use crate::font::FontId;
 
 /// One positioned glyph, with source-text cluster mapping.
+///
+/// Cluster byte ranges are **absolute offsets into the source text** shaped
+/// for this layout, including offsets of any preceding paragraphs. One glyph
+/// may cover a multi-byte grapheme cluster (ligatures, combining marks) and
+/// one cluster may be rendered by several glyphs; cluster ranges, not glyph
+/// counts, are the source mapping.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GlyphInstance {
     /// Font face selected for this glyph.
@@ -15,7 +21,7 @@ pub struct GlyphInstance {
     pub x: f32,
     /// Logical y position of the glyph image origin.
     pub y: f32,
-    /// Logical glyph width.
+    /// Logical glyph advance width.
     pub width: f32,
     /// Logical glyph height.
     pub height: f32,
@@ -23,23 +29,38 @@ pub struct GlyphInstance {
     pub cluster_start: usize,
     /// One past the last byte of the source cluster.
     pub cluster_end: usize,
-    /// Index of the line containing this glyph.
+    /// Index of the source paragraph containing this glyph.
     pub line: usize,
+    /// Index of the visual row containing this glyph.
+    ///
+    /// Wrapped paragraphs span several visual rows that share one `line`.
+    pub row: usize,
     /// Unicode bidi embedding level; even is left-to-right.
     pub bidi_level: u8,
 }
 
-/// Metrics for one laid-out line.
+/// Metrics for one visual row of laid-out text.
+///
+/// Rows are stacked top to bottom; `top` is the y of the row's top edge in
+/// layout coordinates and `x_origin` the visual left edge in glyph space.
+/// Right-to-left paragraphs shaped with a width constraint are placed flush
+/// right, so `x_origin` is not always zero.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LineMetrics {
-    /// Source text of the line.
+    /// Visible source text of this row (excluding line endings).
     pub text: String,
+    /// y of the row's top edge within the layout.
+    pub top: f32,
+    /// Visual left edge of the row within the layout.
+    pub x_origin: f32,
     /// Logical line width.
     pub width: f32,
     /// Distance from the line top to its baseline.
     pub baseline: f32,
     /// Distance from one line top to the next.
     pub height: f32,
+    /// Index of the source paragraph this row belongs to.
+    pub paragraph: usize,
     /// Line is right-to-left.
     pub rtl: bool,
 }
@@ -47,11 +68,16 @@ pub struct LineMetrics {
 /// Complete result of shaping and laying out one string.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextLayout {
+    /// The full source text this layout was shaped from, including line
+    /// endings. Interaction geometry validates positions against it.
+    pub text: String,
+    /// Width constraint used while shaping, if any.
+    pub wrap_width: Option<f32>,
     /// Intrinsic logical size of the text.
     pub size: Size,
-    /// Lines in visual order.
+    /// Visual rows in top-to-bottom order.
     pub lines: Vec<LineMetrics>,
-    /// All glyphs in visual order.
+    /// All glyphs in visual order, grouped by visual row.
     pub glyphs: Vec<GlyphInstance>,
 }
 
@@ -82,6 +108,8 @@ mod tests {
     #[test]
     fn empty_layout_has_no_lines() {
         let layout = TextLayout {
+            text: String::new(),
+            wrap_width: None,
             size: Size::ZERO,
             lines: Vec::new(),
             glyphs: Vec::new(),

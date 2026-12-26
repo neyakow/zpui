@@ -10,6 +10,7 @@ use zpui_layout::MeasureRequest;
 use crate::atlas::GlyphAtlas;
 use crate::error::TextError;
 use crate::font::FontDatabase;
+use crate::geometry::paragraph_spans;
 use crate::layout::{GlyphInstance, LineMetrics, TextLayout};
 use crate::style::{FontFamily, TextStyle};
 
@@ -194,25 +195,20 @@ impl TextEngine {
             borrowed.shape_until_scroll(false);
         }
 
+        // cosmic reports paragraph-local cluster offsets; map them onto
+        // absolute source offsets once per paragraph.
+        let paragraphs = paragraph_spans(text);
         let mut lines = Vec::new();
         let mut glyphs = Vec::new();
         let mut max_width = 0.0f32;
         let mut total_height = 0.0f32;
-        let mut previous_line: Option<(usize, u32)> = None;
         for run in buffer.layout_runs() {
-            let visual_key = (run.line_i, run.line_top.to_bits());
-            if previous_line != Some(visual_key) {
-                lines.push(LineMetrics {
-                    text: run.text.to_owned(),
-                    width: run.line_w / scale,
-                    baseline: (run.line_y - run.line_top) / scale,
-                    height: run.line_height / scale,
-                    rtl: run.rtl,
-                });
-                total_height = total_height.max((run.line_top + run.line_height) / scale);
-                previous_line = Some(visual_key);
-            }
-            max_width = max_width.max(run.line_w / scale);
+            let row = lines.len();
+            let paragraph = paragraphs
+                .get(run.line_i)
+                .map(|span| span.content.clone())
+                .unwrap_or(0..text.len());
+            let row_glyphs = glyphs.len();
             for glyph in run.glyphs {
                 let physical = glyph.physical((0.0, run.line_y), 1.0);
                 glyphs.push(GlyphInstance {
@@ -222,15 +218,63 @@ impl TextEngine {
                     y: physical.y as f32 / scale,
                     width: glyph.w / scale,
                     height: glyph.font_size / scale,
-                    cluster_start: glyph.start,
-                    cluster_end: glyph.end,
+                    cluster_start: paragraph.start + glyph.start,
+                    cluster_end: paragraph.start + glyph.end,
                     line: run.line_i,
+                    row,
                     bidi_level: glyph.level.number(),
                 });
+            }
+            // Visual left edge: rows are not always flush-left (RTL
+            // paragraphs are placed flush right within the wrap width).
+            let x_origin = if glyphs.len() > row_glyphs {
+                glyphs[row_glyphs..]
+                    .iter()
+                    .map(|glyph| glyph.x)
+                    .fold(f32::INFINITY, f32::min)
+            } else {
+                0.0
+            };
+            // Visible source text of this row: absolute byte coverage of the
+            // row's glyphs (whitespace consumed by a soft wrap is uncovered).
+            let visible =
+                glyphs[row_glyphs..]
+                    .iter()
+                    .fold(Option::<(usize, usize)>::None, |range, glyph| match range {
+                        Some((start, end)) => {
+                            Some((start.min(glyph.cluster_start), end.max(glyph.cluster_end)))
+                        }
+                        None => Some((glyph.cluster_start, glyph.cluster_end)),
+                    });
+            let row_text = match visible {
+                Some((start, end)) if end > start => text[start..end].to_owned(),
+                _ => String::new(),
+            };
+            lines.push(LineMetrics {
+                text: row_text,
+                top: run.line_top / scale,
+                x_origin,
+                width: run.line_w / scale,
+                baseline: (run.line_y - run.line_top) / scale,
+                height: run.line_height / scale,
+                paragraph: run.line_i,
+                rtl: run.rtl,
+            });
+            total_height = total_height.max((run.line_top + run.line_height) / scale);
+            max_width = max_width.max(run.line_w / scale);
+        }
+        // Glyph-less rows have no shaping position; anchor empty RTL rows at
+        // the paragraph's start edge (the right edge of the line box).
+        let line_box_width = available_width.map_or(max_width, |width| width * scale) / scale;
+        for line in &mut lines {
+            if line.rtl && line.width == 0.0 {
+                line.x_origin = line_box_width;
             }
         }
         let width = max_width;
         Ok(TextLayout {
+            text: text.to_owned(),
+            wrap_width: available_width,
             size: Size::new(width, total_height),
             lines,
             glyphs,

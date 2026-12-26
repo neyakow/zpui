@@ -58,7 +58,7 @@ zpui-runtime ──────────────► zpui-state
 zpui-renderer ──────────────► zpui-core
 zpui-runtime ──────────────► zpui-renderer
 zpui-wgpu (backends/wgpu) ─► zpui-renderer
-zpui-text ─────────────────► zpui-core / zpui-layout / zpui-renderer
+zpui-text ─────────────────► zpui-core / zpui-layout / zpui-renderer / zpui-input
 zpui-accessibility (planned) ──► zpui-core
 ```
 
@@ -119,6 +119,7 @@ independent of pointer addresses and stable across recompositions.
 | Frame scheduling | `zpui-runtime::FrameScheduler` | Typed invalidation, bounded event queue, phase ordering |
 | Rendering | `zpui-renderer` + `zpui-wgpu` | Ordered draw commands, validation, offscreen wgpu backend |
 | Typography | `zpui-text` | Shaping, bidi, font fallback, measurement cache, glyph atlas |
+| Text interaction | `zpui-text` | Text positions with affinity, hit testing, caret/selection geometry, navigation primitives over `TextLayout` |
 
 Ownership rules:
 
@@ -136,7 +137,7 @@ Ownership rules:
 | Subsystem | Planned crate | Attaches at |
 | --- | --- | --- |
 | Renderer abstraction + first backend | implemented | `FrameScheduler` paint phase → draw provider → `Renderer`; surfaces still deferred |
-| Text and typography | implemented | `Ui::set_measure_handler` → measurement; glyph quads → renderer; selection/IME still pending |
+| Text and typography | implemented | `Ui::set_measure_handler` → measurement; glyph quads → renderer; selection/caret geometry implemented, editing/IME still pending |
 | Input and focus | `zpui-input` (implemented core) | Platform adapters translate native events into ZPUI events; clipboard and IME remain |
 | Windowing | `zpui-window` | Platform events → `queue_event`; adapter calls `FrameScheduler::run_frame` |
 | Accessibility | `zpui-accessibility` | Element tree → semantic tree → AccessKit |
@@ -155,8 +156,11 @@ Ownership rules:
 - **Identity hashing:** `ElementId` uses FNV-1a. Collisions are possible in
   principle; kind checks reduce the impact but a stronger scheme may be needed
   for very large trees.
-- **Text and IME:** shaping, bidi, fallback and rasterization are provided by
-  `zpui-text`; selection geometry and IME integration remain future work.
+- **Text and IME:** shaping, bidi, fallback, rasterization and interaction
+  geometry (hit testing, carets, selections, navigation) are provided by
+  `zpui-text`; editing, clipboard and IME integration remain future work.
+  Interaction approximations (ligature subdivision, 1 px column merging,
+  LTR default for empty paragraphs) are documented in ADR-0027.
 - **GPU lifecycle:** the offscreen backend has explicit resource lifetimes
   and no per-frame readback, but device-loss recovery and surface handling
   are not implemented.

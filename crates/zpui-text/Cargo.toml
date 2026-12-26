@@ -10,11 +10,13 @@ publish.workspace = true
 
 [dependencies]
 zpui-core = { path = "../zpui-core" }
+zpui-input = { path = "../zpui-input" }
 zpui-layout = { path = "../zpui-layout" }
 zpui-renderer = { path = "../zpui-renderer" }
 cosmic-text = { workspace = true }
 fontdb = { workspace = true }
 thiserror = { workspace = true }
+unicode-segmentation = { workspace = true }
 
 [dev-dependencies]
 zpui-element = { path = "../zpui-element" }

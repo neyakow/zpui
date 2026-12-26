@@ -19,6 +19,7 @@ pollster = "1"
 bytemuck = "1"
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
+unicode-segmentation = "1.12"
 
 [workspace.lints.rust]
 # Every unsafe block must first be justified in an ADR and documented in place.

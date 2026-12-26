@@ -4,7 +4,34 @@ All notable changes to ZPUI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 prerelease semantic versions.
 
-## [0.1.0-alpha.6] — Stage 6 text, typography and glyph rendering
+## [0.1.0-alpha.7] - Stage 7 text hit testing, caret & selection geometry
+
+### Added
+
+- Text position model in `zpui-text`: `TextPosition` (UTF-8 byte offset at a
+  grapheme boundary with explicit `CaretAffinity`), `Selection` with anchor,
+  focus, direction and normalized ranges.
+- Deterministic interaction geometry over `TextLayout`: `hit_test` (single-
+  and multi-line, wrapped, RTL, mixed-direction, ligatures, combining
+  marks, CJK, empty lines, out-of-bounds clamping), `caret` geometry with
+  explicit paragraph/wrap and bidi-run affinity behavior,
+  `selection_rects` (multiple visual rectangles per logical selection),
+  `apply_motion` navigation primitives (grapheme/word/visual/row/document)
+  and `snap_to_grapheme`.
+- Input integration: `TextMotion::from_key` maps arrow/Home/End keys
+  (Ctrl/meta → word motions); `TextLayout::position_for_pointer` maps
+  pointer events; `zpui-text` now depends on `zpui-input`.
+- ADR-0027 and an implementation plan document.
+
+### Changed
+
+- `TextLayout` now stores its source text, wrap width and per-row top,
+  x origin and paragraph index; `GlyphInstance` carries the visual row and
+  absolute source cluster ranges (previously paragraph-local).
+- `LineMetrics.text` is the row's visible source slice (previously the
+  whole paragraph was repeated for every wrapped row).
+
+## [0.1.0-alpha.6] - Stage 6 text, typography and glyph rendering
 
 ### Added
 
