@@ -231,8 +231,9 @@ fn caret_affinity_splits_bidi_run_boundaries() {
     let downstream = layout.caret(pos(4, CaretAffinity::Downstream)).unwrap();
     let upstream = layout.caret(pos(4, CaretAffinity::Upstream)).unwrap();
     assert!(
-        (downstream.x - upstream.x).abs() > 5.0,
-        "run boundary affinities must render apart: {downstream:?} vs {upstream:?}"
+        (downstream.x - upstream.x).abs() > 20.0,
+        "run boundary affinities must render on opposite sides of the \
+         Arabic run: {downstream:?} vs {upstream:?}"
     );
     // Downstream of the boundary sits at the right edge of the RTL word
     // (the leading edge of its first logical glyph); upstream at the end

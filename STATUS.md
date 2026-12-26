@@ -49,9 +49,10 @@ Cycles 1–6 are summarized in [CHANGELOG.md](CHANGELOG.md); the workspace had
 - Arabic hit testing maps beyond-right clicks to the logical start and
   beyond-left to the logical end; visual motion walks rendered columns and
   ends at the logical end.
-- In `"abc مرحبا xyz"`, byte 4's two affinities render ~37 px apart
-  (opposite sides of the Arabic run), and a visual `Right` from the
-  run boundary exits the Arabic word.
+- In `"abc مرحبا xyz"`, byte 4's two affinities render 42.3 px apart
+  at a 20 px font size (the test asserts > 20 px), on opposite sides of
+  the Arabic run, and a visual `Right` from the run boundary exits the
+  Arabic word.
 - A selection covering Latin + the first Arabic character produces two
   disjoint rectangles on one row.
 - At a soft wrap, one byte renders on the previous row's end edge
