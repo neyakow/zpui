@@ -21,6 +21,8 @@ struct TextureEntry {
     #[allow(dead_code)]
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
+    width: u32,
+    height: u32,
 }
 
 struct BufferEntry {
@@ -367,8 +369,8 @@ impl Renderer for OffscreenRenderer {
                         .ok_or(RenderError::InvalidResource("texture id is not live"))?;
                     pass.set_pipeline(&self.pipelines.textured);
                     pass.set_bind_group(1, &entry.bind_group, &[]);
-                    let start = (batch.first * 16) as u64;
-                    let end = ((batch.first + batch.count) * 16) as u64;
+                    let start = (batch.first * 32) as u64;
+                    let end = ((batch.first + batch.count) * 32) as u64;
                     pass.set_vertex_buffer(0, self.textured_vertex_buffer.slice(start..end));
                     pass.draw(0..batch.count as u32, 0..1);
                 }
@@ -475,9 +477,53 @@ impl Renderer for OffscreenRenderer {
                 texture,
                 view,
                 bind_group,
+                width: descriptor.width,
+                height: descriptor.height,
             },
         );
         Ok(TextureId::new(raw))
+    }
+
+    fn update_texture(&mut self, texture: TextureId, pixels: &[u8]) -> Result<(), RenderError> {
+        let entry = self
+            .textures
+            .get(&texture.raw())
+            .ok_or(RenderError::InvalidResource("texture id is not live"))?;
+        let row_bytes = entry.width * 4;
+        let expected = (row_bytes * entry.height) as usize;
+        if pixels.len() < expected {
+            return Err(RenderError::InvalidResource(
+                "texture pixel buffer is too small",
+            ));
+        }
+        let padded = align_256(row_bytes);
+        let mut padded_pixels = vec![0u8; (padded * entry.height) as usize];
+        for row in 0..entry.height {
+            let src = (row * row_bytes) as usize;
+            let dst = (row * padded) as usize;
+            padded_pixels[dst..dst + row_bytes as usize]
+                .copy_from_slice(&pixels[src..src + row_bytes as usize]);
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &entry.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &padded_pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(entry.height),
+            },
+            wgpu::Extent3d {
+                width: entry.width,
+                height: entry.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        Ok(())
     }
 
     fn destroy_texture(&mut self, texture: TextureId) -> Result<(), RenderError> {

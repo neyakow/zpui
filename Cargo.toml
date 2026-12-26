@@ -6,7 +6,7 @@ members = ["crates/*", "backends/*", "examples/*"]
 [workspace.package]
 version = "0.1.0-alpha.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "Apache-2.0"
 authors = ["ZPUI contributors"]
 publish = false
@@ -17,6 +17,8 @@ thiserror = "2"
 wgpu = { version = "26", default-features = false, features = ["std", "parking_lot", "wgsl", "dx12", "metal", "gles", "vulkan"] }
 pollster = "1"
 bytemuck = "1"
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
 
 [workspace.lints.rust]
 # Every unsafe block must first be justified in an ADR and documented in place.

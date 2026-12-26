@@ -114,7 +114,11 @@ pub fn create(device: &wgpu::Device) -> Pipelines {
             module: &solid_module,
             entry_point: Some("fs_main"),
             compilation_options: Default::default(),
-            targets: &[Some(TARGET_FORMAT.into())],
+            targets: &[Some(wgpu::ColorTargetState {
+                format: TARGET_FORMAT,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
         }),
         multiview: None,
         cache: None,
@@ -128,7 +132,7 @@ pub fn create(device: &wgpu::Device) -> Pipelines {
             entry_point: Some("vs_main"),
             compilation_options: Default::default(),
             buffers: &[wgpu::VertexBufferLayout {
-                array_stride: 16,
+                array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &[
                     wgpu::VertexAttribute {
@@ -141,6 +145,11 @@ pub fn create(device: &wgpu::Device) -> Pipelines {
                         offset: 8,
                         shader_location: 1,
                     },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x4,
+                        offset: 16,
+                        shader_location: 2,
+                    },
                 ],
             }],
         },
@@ -151,7 +160,11 @@ pub fn create(device: &wgpu::Device) -> Pipelines {
             module: &textured_module,
             entry_point: Some("fs_main"),
             compilation_options: Default::default(),
-            targets: &[Some(TARGET_FORMAT.into())],
+            targets: &[Some(wgpu::ColorTargetState {
+                format: TARGET_FORMAT,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
         }),
         multiview: None,
         cache: None,

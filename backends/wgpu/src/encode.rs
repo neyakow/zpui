@@ -32,7 +32,7 @@ pub struct Batch {
 pub struct Encoded {
     /// Solid vertices, six floats per vertex (xy + rgba).
     pub solid_vertices: Vec<f32>,
-    /// Textured vertices, four floats per vertex (xy + uv).
+    /// Textured vertices, eight floats per vertex (xy + uv + rgba).
     pub textured_vertices: Vec<f32>,
     /// Draw batches in command order.
     pub batches: Vec<Batch>,
@@ -86,6 +86,7 @@ fn textured_quad(
     min_y: f32,
     max_x: f32,
     max_y: f32,
+    color: zpui_core::color::Color,
 ) {
     let x0 = rect.x as f32;
     let y0 = rect.y as f32;
@@ -99,11 +100,12 @@ fn textured_quad(
         (max_x, min_y),
         (max_x, max_y),
     ];
+    let [red, green, blue, alpha] = color.to_f32_array();
     for ((x, y), (u, v)) in [(x0, y0), (x1, y0), (x0, y1), (x0, y1), (x1, y0), (x1, y1)]
         .into_iter()
         .zip(uvs)
     {
-        vertices.extend_from_slice(&[x, y, u, v]);
+        vertices.extend_from_slice(&[x, y, u, v, red, green, blue, alpha]);
     }
 }
 
@@ -210,7 +212,12 @@ pub fn encode(list: &DrawList, viewport: Viewport) -> Result<Encoded, RenderErro
                     last.count += 6;
                 }
             }
-            DrawCommand::TexturedQuad { rect, texture, uv } => {
+            DrawCommand::TexturedQuad {
+                rect,
+                texture,
+                uv,
+                tint,
+            } => {
                 let Some(rect) = to_physical_rect(rect, viewport) else {
                     continue;
                 };
@@ -221,9 +228,9 @@ pub fn encode(list: &DrawList, viewport: Viewport) -> Result<Encoded, RenderErro
                     continue;
                 };
                 let kind = BatchKind::Textured(texture);
-                let first = encoded.textured_vertices.len() / 4;
+                let first = encoded.textured_vertices.len() / 8;
                 if !encoded.batches.last().is_some_and(|batch| {
-                    same_batch(batch, kind, clip, encoded.textured_vertices.len(), 4)
+                    same_batch(batch, kind, clip, encoded.textured_vertices.len(), 8)
                 }) {
                     push_batch(&mut encoded, kind, clip, first);
                 }
@@ -234,6 +241,7 @@ pub fn encode(list: &DrawList, viewport: Viewport) -> Result<Encoded, RenderErro
                     uv.min_y,
                     uv.max_x,
                     uv.max_y,
+                    tint,
                 );
                 let last = encoded.batches.last_mut().expect("batch was pushed");
                 last.count += 6;
@@ -272,7 +280,7 @@ mod tests {
         );
         assert_eq!(encoded.batches[2].kind, BatchKind::Solid);
         assert_eq!(encoded.solid_vertices.len(), 72);
-        assert_eq!(encoded.textured_vertices.len(), 24);
+        assert_eq!(encoded.textured_vertices.len(), 48);
     }
 
     #[test]

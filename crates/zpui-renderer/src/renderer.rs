@@ -106,6 +106,13 @@ pub trait Renderer {
         pixels: &[u8],
     ) -> Result<crate::command::TextureId, RenderError>;
 
+    /// Replaces a texture's pixels with new RGBA8 data.
+    fn update_texture(
+        &mut self,
+        texture: crate::command::TextureId,
+        pixels: &[u8],
+    ) -> Result<(), RenderError>;
+
     /// Destroys a texture.
     fn destroy_texture(&mut self, texture: crate::command::TextureId) -> Result<(), RenderError>;
 

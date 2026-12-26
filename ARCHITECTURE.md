@@ -33,6 +33,8 @@ consequences are recorded in [docs/adr/](docs/adr/).
                     input → animation → compose → layout → paint
                                                   │
                        DrawList provider ───► Renderer (paint phase only)
+                                ▲
+                   zpui-text glyph quad commands
 
  application state ─► StateStore ──flush──► Invalidation ─► FrameScheduler
                             ▲                     │
@@ -56,7 +58,8 @@ zpui-runtime ──────────────► zpui-state
 zpui-renderer ──────────────► zpui-core
 zpui-runtime ──────────────► zpui-renderer
 zpui-wgpu (backends/wgpu) ─► zpui-renderer
-zpui-text / accessibility (planned) ──► zpui-core
+zpui-text ─────────────────► zpui-core / zpui-layout / zpui-renderer
+zpui-accessibility (planned) ──► zpui-core
 ```
 
 Rules:
@@ -115,6 +118,7 @@ independent of pointer addresses and stable across recompositions.
 | Focus | `zpui-runtime` | Instance-token ownership, traversal, keyboard routing |
 | Frame scheduling | `zpui-runtime::FrameScheduler` | Typed invalidation, bounded event queue, phase ordering |
 | Rendering | `zpui-renderer` + `zpui-wgpu` | Ordered draw commands, validation, offscreen wgpu backend |
+| Typography | `zpui-text` | Shaping, bidi, font fallback, measurement cache, glyph atlas |
 
 Ownership rules:
 
@@ -132,7 +136,7 @@ Ownership rules:
 | Subsystem | Planned crate | Attaches at |
 | --- | --- | --- |
 | Renderer abstraction + first backend | implemented | `FrameScheduler` paint phase → draw provider → `Renderer`; surfaces still deferred |
-| Text and typography | `zpui-text` | `Ui::set_measure_handler` → glyph geometry and selection |
+| Text and typography | implemented | `Ui::set_measure_handler` → measurement; glyph quads → renderer; selection/IME still pending |
 | Input and focus | `zpui-input` (implemented core) | Platform adapters translate native events into ZPUI events; clipboard and IME remain |
 | Windowing | `zpui-window` | Platform events → `queue_event`; adapter calls `FrameScheduler::run_frame` |
 | Accessibility | `zpui-accessibility` | Element tree → semantic tree → AccessKit |
@@ -151,8 +155,8 @@ Ownership rules:
 - **Identity hashing:** `ElementId` uses FNV-1a. Collisions are possible in
   principle; kind checks reduce the impact but a stronger scheme may be needed
   for very large trees.
-- **Text and IME:** shaping, bidi, fallback and IME need a dedicated crate;
-  no shaping code exists yet.
+- **Text and IME:** shaping, bidi, fallback and rasterization are provided by
+  `zpui-text`; selection geometry and IME integration remain future work.
 - **GPU lifecycle:** the offscreen backend has explicit resource lifetimes
   and no per-frame readback, but device-loss recovery and surface handling
   are not implemented.
@@ -178,4 +182,8 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p headless-counter
+
+# GPU-dependent, requires an adapter:
+cargo test -p zpui-wgpu --test offscreen -- --ignored
+cargo test -p zpui-wgpu --test text -- --ignored
 ```

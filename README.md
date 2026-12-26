@@ -5,11 +5,12 @@ developer tools and other demanding graphical software. ZPUI is independent of
 GPUI: its composition model, runtime, renderer abstraction and widget layer are
 designed from scratch.
 
-**Current status: headless runtime with reactive state and GPU rendering
-(Stage 5).** Composition, layout, typed events, focus, frame scheduling, state
-store and a real wgpu 26 offscreen renderer work and are tested. There is no
-window surface, text shaping or timer policy yet. See [STATUS.md](STATUS.md)
-for verified results and [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current status: headless runtime with text and GPU rendering (Stage 6).**
+Composition, layout, typed events, focus, frame scheduling, state store,
+Unicode text shaping and a real wgpu 26 offscreen renderer work and are
+tested. There is no window surface, text selection/IME or timer policy yet.
+See [STATUS.md](STATUS.md) for verified results and [ROADMAP.md](ROADMAP.md)
+for what comes next.
 
 ## Workspace
 
@@ -20,6 +21,7 @@ for verified results and [ROADMAP.md](ROADMAP.md) for what comes next.
 | `zpui-input` | Platform-neutral events, phases and pure hit testing |
 | `zpui-element` | Element specs, retained tree, keyed reconciliation, per-element state |
 | `zpui-state` | Typed stores, subscriptions, batching and change notifications |
+| `zpui-text` | Text shaping, font fallback, measurement and glyph atlas |
 | `zpui-renderer` | Backend-neutral draw commands, viewport semantics and renderer trait |
 | `zpui-runtime` | Headless `Ui`: composition, scheduling and layout |
 | `backends/wgpu` (`zpui-wgpu`) | Real wgpu 26 offscreen renderer |
@@ -72,6 +74,7 @@ cargo test --workspace
 
 # Requires a GPU adapter; verifies rendered pixels via readback.
 cargo test -p zpui-wgpu --test offscreen -- --ignored
+cargo test -p zpui-wgpu --test text -- --ignored
 ```
 
 Architecture and long-term decisions live in

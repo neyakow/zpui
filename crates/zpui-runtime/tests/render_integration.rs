@@ -85,6 +85,10 @@ impl Renderer for SpyRenderer {
         Ok(TextureId::new(1))
     }
 
+    fn update_texture(&mut self, _: TextureId, _: &[u8]) -> Result<(), RenderError> {
+        Ok(())
+    }
+
     fn destroy_texture(&mut self, _: TextureId) -> Result<(), RenderError> {
         Ok(())
     }

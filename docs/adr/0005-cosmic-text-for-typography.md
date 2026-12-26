@@ -1,6 +1,6 @@
 # ADR-0005: cosmic-text as the typography foundation
 
-- Status: Accepted; implementation deferred to Stage 6
+- Status: Accepted; implemented in Stage 6
 - Date: 2026-12-25
 
 ## Context

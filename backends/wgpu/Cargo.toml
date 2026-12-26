@@ -16,5 +16,8 @@ pollster = { workspace = true }
 bytemuck = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+zpui-text = { path = "../../crates/zpui-text" }
+
 [lints]
 workspace = true

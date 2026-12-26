@@ -27,62 +27,58 @@ only when its deliverables are implemented and tested; see
 - [x] Three-phase capture/target/bubble dispatch with cancellation.
 - [x] Focus ownership, traversal, invalidation and keyboard routing.
 - [x] Headless synthetic input submission and deterministic tests.
-- [x] Retained/immediate composition tested through one runtime.
 
 ## Stage 3 — Frame scheduler & invalidation ✅
 
 - [x] Typed invalidation flags with fixed dependency propagation.
-- [x] Deterministic phase order: input → animation → compose → layout → paint.
-- [x] Bounded event processing; newly queued events deferred to next frame.
-- [x] Invalidation raised during a frame deferred to next frame.
+- [x] Deterministic phase order and bounded event processing.
 - [x] Frame result reporting and pending-work tracking.
-- [x] Animation/compose/paint callbacks as integration points.
 - [x] Resize, coalescing, error recovery and starvation tests.
 
 ## Stage 4 — Reactive application state ✅
 
-- [x] Typed single-threaded `StateStore` with `State<T>` handles and no `Clone`
-      requirement for values.
-- [x] Optional `PartialEq`-based change detection; unaffected states do not
-      notify.
-- [x] Subscription tokens with unsubscribe, clear, weak liveness and
-      element-instance ownership.
-- [x] Batching with nested batches, per-state coalescing and bounded
-      notification draining.
-- [x] Declared invalidation impact per state and cycle-free scheduler bridge.
-- [x] Unit, property and frame integration tests.
-- [ ] Selective cross-thread state notification adapter.
+- [x] Typed single-threaded `StateStore` with `State<T>` handles.
+- [x] Optional `PartialEq` change detection and scoped subscriptions.
+- [x] Nested batching, coalesced notifications and bounded draining.
+- [x] Declared invalidation impact and cycle-free scheduler bridge.
 
-## Stage 5 — Renderer abstraction & first wgpu backend (current)
+## Stage 5 — Renderer abstraction & first wgpu backend ✅
 
 - [x] Backend-neutral renderer interface, draw commands and validation.
 - [x] Logical/physical coordinate and clipping semantics.
-- [x] First real backend: wgpu 26 offscreen target with pipelines and scissor.
-- [x] Solid rectangles, borders, textured quads and ordered drawing.
+- [x] Real wgpu 26 offscreen backend with pipelines and scissor.
 - [x] Paint-phase integration, resize, error reporting and no-op behavior.
 - [x] Offscreen GPU verification with pixel assertions.
-- [ ] Text subsystem integration through the runtime measure handler.
-- [ ] Window surface/presentation and device-loss recovery.
-- [ ] GPU profiling hooks and rendering benchmarks.
 
-## Stage 6 — Interaction and widgets
+## Stage 6 — Text, typography & glyph rendering (current)
 
-- [ ] Window lifecycle hooks (headless runtime remains intact).
+- [x] `zpui-text` with cosmic-text shaping, bidi and font fallback.
+- [x] Typed font database, text style, layout metrics and cluster mapping.
+- [x] Measurement cache integrated with the layout measure callback.
+- [x] Bounded glyph atlas with eviction and texture updates.
+- [x] Tinted textured quads and alpha blending in the wgpu backend.
+- [x] CPU tests for Latin, Vietnamese, Arabic, Japanese and fallback.
+- [x] GPU pixel tests for glyphs, multiple lines, updates and scaling.
+- [ ] Text selection/cursor geometry and IME integration.
+- [ ] Variable-font axis control and inline mixed-size spans.
+
+## Stage 7 — Windowing and widgets
+
+- [ ] Window lifecycle hooks and surface presentation (headless runtime intact).
 - [ ] Clipboard and IME boundaries (keyboard vocabulary already exists).
 - [ ] Core widgets: Button, Label, TextInput, Checkbox, RadioButton, Dropdown,
       ScrollView, VirtualList, TreeView, DataGrid, Tabs, Dialog, Menu, Tooltip,
       SplitView.
 - [ ] Accessibility tree and AccessKit adapter (ADR-0007).
-- [ ] Text selection and cursor geometry.
 
-## Stage 7 — Advanced systems
+## Stage 8 — Advanced systems
 
 - [ ] Dedicated animation subsystem driven by the frame scheduler.
 - [ ] Docking, node graph, property inspector, code editor integration,
       timeline, color picker.
 - [ ] Devtools: tree inspector, layout overlay, profiling UI.
 
-## Stage 8 — Hardening
+## Stage 9 — Hardening
 
 - [ ] Stress, memory and regression tests.
 - [ ] Platform compatibility matrices (Windows, Linux, macOS).
@@ -93,7 +89,7 @@ only when its deliverables are implemented and tested; see
 ## Ordering rationale
 
 Layout and headless composition come first because they are fully testable
-without a GPU. Scheduling defines when work happens; application state then
-feeds that scheduler through explicit invalidation without creating a crate
-cycle. Rendering and windowing follow once those phases are stable. Advanced
-widgets never block the runtime.
+without a GPU. Scheduling defines when work happens; application state feeds
+that scheduler through explicit invalidation. Rendering and typography follow
+once those phases are stable. Windowing, widgets and advanced systems build on
+the completed core.

@@ -103,6 +103,8 @@ pub enum DrawCommand {
         texture: TextureId,
         /// Normalized source rectangle.
         uv: UvRect,
+        /// Color multiplier applied to sampled texels.
+        tint: Color,
     },
 }
 
@@ -173,8 +175,23 @@ impl DrawList {
 
     /// Appends a textured quad.
     pub fn textured_quad(&mut self, rect: Rect, texture: TextureId, uv: UvRect) -> &mut Self {
-        self.commands
-            .push(DrawCommand::TexturedQuad { rect, texture, uv });
+        self.textured_quad_tinted(rect, texture, uv, Color::WHITE)
+    }
+
+    /// Appends a textured quad with a color multiplier.
+    pub fn textured_quad_tinted(
+        &mut self,
+        rect: Rect,
+        texture: TextureId,
+        uv: UvRect,
+        tint: Color,
+    ) -> &mut Self {
+        self.commands.push(DrawCommand::TexturedQuad {
+            rect,
+            texture,
+            uv,
+            tint,
+        });
         self
     }
 
@@ -208,7 +225,9 @@ impl DrawList {
                         return Err(invalid());
                     }
                 }
-                DrawCommand::TexturedQuad { rect, texture, uv } => {
+                DrawCommand::TexturedQuad {
+                    rect, texture, uv, ..
+                } => {
                     if !valid_rect(rect) || !texture.is_valid() || !uv.is_valid() {
                         return Err(invalid());
                     }
