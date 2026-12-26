@@ -39,7 +39,7 @@ only when its deliverables are implemented and tested; see
 - [x] Animation/compose/paint callbacks as integration points.
 - [x] Resize, coalescing, error recovery and starvation tests.
 
-## Stage 4 — Reactive application state (current)
+## Stage 4 — Reactive application state ✅
 
 - [x] Typed single-threaded `StateStore` with `State<T>` handles and no `Clone`
       requirement for values.
@@ -53,14 +53,17 @@ only when its deliverables are implemented and tested; see
 - [x] Unit, property and frame integration tests.
 - [ ] Selective cross-thread state notification adapter.
 
-## Stage 5 — Layout, text and rendering
+## Stage 5 — Renderer abstraction & first wgpu backend (current)
 
-- [ ] Stable renderer interface (resources, pipelines, batches, scissoring).
-- [ ] First functional backend (wgpu; see ADR-0004).
-- [ ] Primitive geometry rendering and clipping driven by the paint hook.
+- [x] Backend-neutral renderer interface, draw commands and validation.
+- [x] Logical/physical coordinate and clipping semantics.
+- [x] First real backend: wgpu 26 offscreen target with pipelines and scissor.
+- [x] Solid rectangles, borders, textured quads and ordered drawing.
+- [x] Paint-phase integration, resize, error reporting and no-op behavior.
+- [x] Offscreen GPU verification with pixel assertions.
 - [ ] Text subsystem integration through the runtime measure handler.
-- [ ] GPU profiling hooks and device-loss handling.
-- [ ] Benchmarks for layout and command generation.
+- [ ] Window surface/presentation and device-loss recovery.
+- [ ] GPU profiling hooks and rendering benchmarks.
 
 ## Stage 6 — Interaction and widgets
 

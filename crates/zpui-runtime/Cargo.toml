@@ -12,6 +12,7 @@ publish.workspace = true
 zpui-core = { path = "../zpui-core" }
 zpui-element = { path = "../zpui-element" }
 zpui-input = { path = "../zpui-input" }
+zpui-renderer = { path = "../zpui-renderer" }
 zpui-layout = { path = "../zpui-layout" }
 zpui-state = { path = "../zpui-state" }
 thiserror = { workspace = true }

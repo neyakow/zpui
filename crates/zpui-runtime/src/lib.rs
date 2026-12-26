@@ -42,6 +42,9 @@ pub enum UiError {
     /// A focus request named an invalid or non-focusable element.
     #[error(transparent)]
     Focus(#[from] FocusError),
+    /// The renderer or draw provider failed.
+    #[error(transparent)]
+    Render(#[from] zpui_renderer::RenderError),
 }
 
 /// Result type for runtime operations.
@@ -145,6 +148,11 @@ impl Ui {
         self.sync_layout()?;
         self.compute_layout()?;
         self.build_hit_scene()
+    }
+
+    /// Returns the available logical viewport size.
+    pub fn available(&self) -> Size {
+        self.available
     }
 
     /// Borrows the retained tree.
@@ -298,5 +306,8 @@ pub mod prelude {
     pub use zpui_input::{
         Dispatch, Event, EventContext, Key as KeyboardKey, Modifiers, NamedKey, Phase,
         PointerButton,
+    };
+    pub use zpui_renderer::{
+        DrawCommand, DrawList, FrameInfo, PhysicalSize, RenderError, Renderer, TextureId, Viewport,
     };
 }

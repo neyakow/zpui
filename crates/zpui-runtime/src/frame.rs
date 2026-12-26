@@ -11,6 +11,7 @@ use zpui_core::id::ElementId;
 use zpui_core::invalidation::Invalidation;
 use zpui_element::{ElementNode, ElementSpec};
 use zpui_input::{Dispatch, Event, EventContext};
+use zpui_renderer::{DrawList, FrameInfo, PhysicalSize, RenderError, Renderer, Viewport};
 use zpui_state::StateStore;
 
 use crate::{Result, Ui};
@@ -58,6 +59,8 @@ pub struct FrameResult {
     pub pending: Invalidation,
     /// Events still queued after this frame.
     pub queued_events: usize,
+    /// Whether a renderer submitted draw commands in this frame.
+    pub rendered: bool,
 }
 
 /// Context passed to frame callbacks.
@@ -143,7 +146,13 @@ pub struct FrameScheduler {
     animation_handler: Option<Box<FrameCallback>>,
     compose_handler: Option<Box<FrameCallback>>,
     paint_handler: Option<Box<FrameCallback>>,
+    renderer: Option<Box<dyn Renderer>>,
+    draw_provider: Option<Box<DrawProvider>>,
+    scale_factor: f32,
+    last_physical: Option<PhysicalSize>,
 }
+
+type DrawProvider = dyn FnMut(&Ui, &Viewport) -> core::result::Result<DrawList, RenderError>;
 
 impl Default for FrameScheduler {
     fn default() -> Self {
@@ -165,6 +174,10 @@ impl FrameScheduler {
             animation_handler: None,
             compose_handler: None,
             paint_handler: None,
+            renderer: None,
+            draw_provider: None,
+            scale_factor: 1.0,
+            last_physical: None,
         }
     }
 
@@ -254,6 +267,35 @@ impl FrameScheduler {
         self.paint_handler = Some(Box::new(handler));
     }
 
+    /// Installs a backend-neutral renderer.
+    ///
+    /// The renderer is owned by the scheduler, not by [`Ui`], and is used only
+    /// by the paint phase when `NEEDS_PAINT` is set.
+    pub fn set_renderer<R: Renderer + 'static>(&mut self, renderer: R) {
+        self.renderer = Some(Box::new(renderer));
+    }
+
+    /// Installs the draw-list provider called during the paint phase.
+    ///
+    /// The provider receives the current UI state and viewport and returns
+    /// validated draw commands. It is called only when rendering actually
+    /// happens.
+    pub fn set_draw_provider<F>(&mut self, provider: F)
+    where
+        F: FnMut(&Ui, &Viewport) -> core::result::Result<DrawList, RenderError> + 'static,
+    {
+        self.draw_provider = Some(Box::new(provider));
+    }
+
+    /// Sets the device scale factor for viewport conversion.
+    pub fn set_scale_factor(&mut self, scale_factor: f32) -> core::result::Result<(), RenderError> {
+        if !scale_factor.is_finite() || scale_factor <= 0.0 {
+            return Err(RenderError::InvalidViewport("invalid scale factor"));
+        }
+        self.scale_factor = scale_factor;
+        Ok(())
+    }
+
     /// Executes one deterministic frame against `ui`.
     ///
     /// Phase order is input → animation → compose → layout → paint. Only
@@ -275,6 +317,7 @@ impl FrameScheduler {
             painted: false,
             pending: Invalidation::EMPTY,
             queued_events: 0,
+            rendered: false,
         };
         if let Err(error) = self.execute_phases(ui, work, &mut remaining, &mut result) {
             remaining.remove(Invalidation::NEEDS_INPUT);
@@ -393,6 +436,24 @@ impl FrameScheduler {
                 outcome?;
             }
             result.painted = true;
+        }
+
+        if work.contains(Invalidation::NEEDS_PAINT) {
+            let viewport = Viewport::new(ui.available(), self.scale_factor)
+                .ok_or(RenderError::InvalidViewport("invalid UI viewport"))?;
+            let physical = viewport.physical_size();
+            if let (Some(provider), Some(renderer)) = (&mut self.draw_provider, &mut self.renderer)
+            {
+                let list = provider(ui, &viewport)?;
+                if self.last_physical != Some(physical) {
+                    renderer.resize(physical)?;
+                    self.last_physical = Some(physical);
+                }
+                renderer.begin_frame(FrameInfo { frame, viewport })?;
+                renderer.submit(&list)?;
+                renderer.end_frame()?;
+                result.rendered = true;
+            }
         }
         Ok(())
     }

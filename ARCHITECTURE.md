@@ -31,6 +31,8 @@ consequences are recorded in [docs/adr/](docs/adr/).
                                   │
                     run_frame(&mut Ui):
                     input → animation → compose → layout → paint
+                                                  │
+                       DrawList provider ───► Renderer (paint phase only)
 
  application state ─► StateStore ──flush──► Invalidation ─► FrameScheduler
                             ▲                     │
@@ -51,9 +53,10 @@ zpui-layout ─────────────────┘              
 
 zpui-state ─────────────────► zpui-core
 zpui-runtime ──────────────► zpui-state
+zpui-renderer ──────────────► zpui-core
+zpui-runtime ──────────────► zpui-renderer
+zpui-wgpu (backends/wgpu) ─► zpui-renderer
 zpui-text / accessibility (planned) ──► zpui-core
-zpui-renderer (planned) ──► zpui-core
-backends/* (planned) ──► zpui-renderer
 ```
 
 Rules:
@@ -64,8 +67,8 @@ Rules:
    windowing. It may use style vocabulary from `zpui-core`.
 3. Layout depends on vocabulary only; it must never read the element tree.
 4. The runtime is the only component that owns both trees. It is headless.
-5. Graphics backends must implement a renderer interface and must never leak
-   backend-specific types through public APIs.
+5. Graphics backends implement `zpui-renderer::Renderer`; wgpu types stay
+   inside `backends/wgpu` and never leak into core/runtime/state.
 6. Crates are added when the subsystem exists, not as empty placeholders.
 7. Input vocabulary and hit testing are pure and GPU-independent; the runtime
    is the only component that joins input state to the element tree.
@@ -111,7 +114,7 @@ independent of pointer addresses and stable across recompositions.
 | Interaction | `zpui-input` + `zpui-runtime` | Typed events, hit scene, three-phase dispatch |
 | Focus | `zpui-runtime` | Instance-token ownership, traversal, keyboard routing |
 | Frame scheduling | `zpui-runtime::FrameScheduler` | Typed invalidation, bounded event queue, phase ordering |
-| Rendering | *not implemented* | Backend-independent command generation; paint hook exists |
+| Rendering | `zpui-renderer` + `zpui-wgpu` | Ordered draw commands, validation, offscreen wgpu backend |
 
 Ownership rules:
 
@@ -128,7 +131,7 @@ Ownership rules:
 
 | Subsystem | Planned crate | Attaches at |
 | --- | --- | --- |
-| Renderer abstraction + first backend | `zpui-renderer`, `backends/wgpu` | `FrameScheduler::set_paint_handler` receives completed frames; layout output → draw commands |
+| Renderer abstraction + first backend | implemented | `FrameScheduler` paint phase → draw provider → `Renderer`; surfaces still deferred |
 | Text and typography | `zpui-text` | `Ui::set_measure_handler` → glyph geometry and selection |
 | Input and focus | `zpui-input` (implemented core) | Platform adapters translate native events into ZPUI events; clipboard and IME remain |
 | Windowing | `zpui-window` | Platform events → `queue_event`; adapter calls `FrameScheduler::run_frame` |
@@ -150,8 +153,9 @@ Ownership rules:
   for very large trees.
 - **Text and IME:** shaping, bidi, fallback and IME need a dedicated crate;
   no shaping code exists yet.
-- **GPU lifecycle:** device loss, synchronization and resource lifetime
-  become hard requirements once a backend exists.
+- **GPU lifecycle:** the offscreen backend has explicit resource lifetimes
+  and no per-frame readback, but device-loss recovery and surface handling
+  are not implemented.
 - **Property allocation:** every spec with props allocates an `Arc`; this is
   acceptable now but must be measured before optimizing.
 - **Pointer capture and gestures:** hit testing is geometric only; no capture,

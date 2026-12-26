@@ -5,12 +5,11 @@ developer tools and other demanding graphical software. ZPUI is independent of
 GPUI: its composition model, runtime, renderer abstraction and widget layer are
 designed from scratch.
 
-**Current status: headless runtime with reactive state (Stage 4).**
-Composition, reconciliation, layout, typed event dispatch, hit testing, focus,
-a deterministic frame scheduler and a typed application state store work and
-are tested without a window. There is no platform adapter, text shaping, GPU
-renderer or timer policy yet. See [STATUS.md](STATUS.md) for verified results
-and [ROADMAP.md](ROADMAP.md) for what comes next.
+**Current status: headless runtime with reactive state and GPU rendering
+(Stage 5).** Composition, layout, typed events, focus, frame scheduling, state
+store and a real wgpu 26 offscreen renderer work and are tested. There is no
+window surface, text shaping or timer policy yet. See [STATUS.md](STATUS.md)
+for verified results and [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Workspace
 
@@ -21,11 +20,13 @@ and [ROADMAP.md](ROADMAP.md) for what comes next.
 | `zpui-input` | Platform-neutral events, phases and pure hit testing |
 | `zpui-element` | Element specs, retained tree, keyed reconciliation, per-element state |
 | `zpui-state` | Typed stores, subscriptions, batching and change notifications |
+| `zpui-renderer` | Backend-neutral draw commands, viewport semantics and renderer trait |
 | `zpui-runtime` | Headless `Ui`: composition, scheduling and layout |
+| `backends/wgpu` (`zpui-wgpu`) | Real wgpu 26 offscreen renderer |
 | `headless-counter` | Runnable example (example crate) |
 
-Renderer, text, window, accessibility, widget, animation and devtools crates
-are intentionally not created until their subsystems are implemented.
+Text, window, accessibility, widget, animation and devtools crates are
+intentionally not created until their subsystems are implemented.
 
 ## Example
 
@@ -68,6 +69,9 @@ cargo run -p headless-counter
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+
+# Requires a GPU adapter; verifies rendered pixels via readback.
+cargo test -p zpui-wgpu --test offscreen -- --ignored
 ```
 
 Architecture and long-term decisions live in
